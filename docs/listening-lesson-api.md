@@ -1,0 +1,153 @@
+# Hợp đồng API bài nghe cho TingTing CMS
+
+Đặc tả dựa trên giao diện bài nghe của TingTingCms tại commit `aa4d87e`. CMS hiện lưu bài nghe trong trình duyệt và đã gọi Workhub để tạo transcript YouTube. Workhub lưu bài qua các API dưới đây. CMS cần cập nhật datasource bài nghe để gọi chúng.
+
+## 1. API quản trị
+
+Base URL là `/api/v1`. Các route `/admin/**` dùng Bearer token Workhub và quyền `ADMIN` hoặc `EDITOR`. Phản hồi dùng envelope Workhub với `code: 0` khi thành công và `message` khi có lỗi.
+
+| Phương thức và đường dẫn | Thao tác trên CMS | Kết quả |
+| --- | --- | --- |
+| `GET /admin/lessons` | Danh sách, tìm kiếm, lọc HSK | HTTP 200, trang thẻ bài nghe |
+| `GET /admin/lessons/{id}` | Mở bài để chỉnh sửa | HTTP 200, bài đầy đủ gồm các câu |
+| `POST /admin/lessons` | Lưu nháp hoặc đăng bài mới | HTTP 201, bài đầy đủ với ID và revision do máy chủ cấp |
+| `PUT /admin/lessons/{id}` | Lưu chỉnh sửa hoặc đăng nháp đang mở | HTTP 200, bài đầy đủ với revision mới |
+| `POST /admin/youtube/transcripts` | Tạo transcript từ video hoặc đoạn YouTube | HTTP 200, danh sách cue để biên tập viên xem và chọn |
+
+Với `PUT`, gửi toàn bộ dữ liệu soạn bài cùng `revision` từ lần đọc hoặc lưu gần nhất. Ghi thông tin bài, trạng thái và danh sách câu trong cùng giao dịch. Hai lần lưu cùng revision chỉ có một lần thành công. Lần còn lại nhận HTTP 409 và cần tải lại trước khi lưu tiếp. Cùng một thao tác lưu có thể chuyển `draft` thành `live`. Với bài đang `live`, hành động lưu hiện tại trên CMS giữ trạng thái `live`.
+
+### Danh sách
+
+`GET /admin/lessons?q=mua&hskLevel=1&status=live&page=0&size=20`
+
+Các bộ lọc đều tùy chọn. `q` tìm trong tiêu đề, chữ trên ảnh bìa, chữ Hán và nghĩa tiếng Việt của các câu. `hskLevel` nhận 1–6. `status` nhận `draft` hoặc `live`. `page` bắt đầu từ 0, `size` mặc định 20, tối đa 100. Sắp xếp theo lần cập nhật gần nhất, dùng ID làm khóa phụ để ổn định phân trang.
+
+Ví dụ HTTP 200:
+
+```json
+{
+  "code": 0,
+  "data": {
+    "items": [
+      {
+        "id": "2d1b83c1-aed2-435c-bc3d-e4fa144dd9b0",
+        "title": "Hỏi giá ở chợ",
+        "cover_text": "问价格",
+        "topic": "Mua sắm",
+        "hsk_level": 1,
+        "cover_gradient": 0,
+        "duration": "01:15",
+        "listen_count": "0",
+        "status": "live",
+        "video_source": "youtube",
+        "sentence_count": 2
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "totalItems": 1,
+    "totalPages": 1
+  }
+}
+```
+
+CMS nhóm thẻ theo `topic` và đọc `sentence_count` để hiện số câu. Phần tìm kiếm gửi bộ lọc đến server để tìm trên toàn bộ danh sách. Chi tiết câu chỉ tải khi mở bài.
+
+### Tạo, đọc chi tiết và sửa
+
+Ví dụ body của `POST /admin/lessons` để tạo một bài sẵn sàng xuất bản:
+
+```json
+{
+  "title": "Hỏi giá ở chợ",
+  "cover_text": "问价格",
+  "topic": "Mua sắm",
+  "hsk_level": 1,
+  "cover_gradient": 0,
+  "status": "live",
+  "video_url": "",
+  "video_source": "youtube",
+  "youtube": {
+    "url": "https://www.youtube.com/watch?v=q8Tz3mLr0Vk",
+    "video_id": "q8Tz3mLr0Vk",
+    "title": "Hội thoại tại chợ",
+    "video_duration": 510,
+    "clip_start": 260,
+    "clip_end": 335
+  },
+  "dictation_level": "Dễ · gợi ý pinyin",
+  "sentences": [
+    {
+      "id": "sentence-1",
+      "start": 2,
+      "end": 6.5,
+      "text": "你好，这个多少钱？",
+      "pinyin": "nǐ hǎo, zhè ge duō shǎo qián?",
+      "vi": "Chào bạn, cái này bao nhiêu tiền?"
+    },
+    {
+      "id": "sentence-2",
+      "start": 7,
+      "end": 10.6,
+      "text": "十五块。",
+      "pinyin": "shí wǔ kuài",
+      "vi": "Mười lăm tệ."
+    }
+  ]
+}
+```
+
+`POST`, `GET` chi tiết và `PUT` trả cùng cấu trúc bài trong `data`, bổ sung `id` (UUID của bài), `revision` (số nguyên), `duration` (hiển thị `mm:ss`) và `listen_count` (chuỗi cho thẻ CMS). Server tính `duration` từ đoạn video và quản lý lượt nghe. `POST` có thể trả header `Location` trỏ tới URL chi tiết. Với `PUT`, ID lấy từ URL. ID từng câu là chuỗi duy nhất trong bài, tối đa 100 ký tự, và được giữ qua các lần chỉnh sửa. Mỗi bài lưu tối đa 500 câu.
+
+| Trường | Quy tắc |
+| --- | --- |
+| `title`, `cover_text` | Tên bài sau khi trim là bắt buộc. Tên bài tối đa 200 ký tự. Chữ bìa tối đa 8 ký tự, bắt buộc khi đăng. |
+| `topic` | Dùng đúng nhãn của màn hình: `Hội thoại hằng ngày`, `Truyện ngắn`, `Du lịch`, `Mua sắm`. |
+| `hsk_level`, `cover_gradient` | HSK là số nguyên 1–6. Màu bìa là chỉ số 0–6. |
+| `dictation_level` | `Dễ · gợi ý pinyin`, `Vừa · gợi ý số chữ`, `Khó · không gợi ý`. |
+| `video_source`, `youtube`, `video_url` | Luồng xuất bản hiện dùng `youtube`. Kiểm tra link YouTube và `video_id` khớp nhau. Với YouTube, `video_url` là chuỗi rỗng. |
+| `status: draft` | Có thể lưu khi chưa chọn đoạn hoặc chưa có câu. Mốc chưa nhập là `null`, danh sách chưa có câu là `[]`. Nếu đã nhập link YouTube thì link phải hợp lệ. |
+| `status: live` | Phải có video, hai mốc đoạn và ít nhất một câu có chữ. Đoạn phải thỏa `0 ≤ clip_start < clip_end`, dài tối đa 180 giây. Nếu biết thời lượng video gốc, mốc cuối không được vượt thời lượng đó ngoài sai số 0,5 giây CMS đang dùng. |
+| `sentences[].start`, `sentences[].end` | Giây tính từ đầu đoạn bài nghe. Khi đăng, mỗi câu phải đủ mốc, thỏa `0 ≤ start < end ≤ clip_end - clip_start`, theo thứ tự và không chồng nhau. |
+| `sentences[].text`, `pinyin`, `vi` | `text` là chữ Hán của câu. CMS bỏ dòng trống khi lưu. Pinyin và bản dịch là nội dung biên tập được, có thể để chuỗi rỗng. |
+
+Màn tải tệp đang được khóa bằng feature flag. Nguồn `file` được chấp nhận ở trạng thái nháp. API tải tệp chưa cần cho luồng YouTube. Thao tác nhập phụ đề, dán JSON, xuất JSON và xem thử đoạn video dùng dữ liệu đang có trong trình duyệt.
+
+## 2. Transcript và dịch tự nhiên
+
+Endpoint hiện có nhận body sau:
+
+```json
+{"videoId":"q8Tz3mLr0Vk","language":"zh","start":260,"end":335}
+```
+
+`start` và `end` tính trên **video gốc**. Nếu chưa chọn đủ đoạn, CMS gửi cả hai là `null`. Workhub ưu tiên phụ đề thủ công, phụ đề tự động rồi nhận dạng giọng nói. Các giá trị `data.source` là `captions`, `auto_captions` và `speech`. Cue trả về có `start`, `end` có thể `null`, `text` và `pinyin`. Thời gian chờ phía CMS là 180 giây.
+
+Khi biên tập viên chọn cue, CMS tự trừ `clip_start` để đổi sang mốc lưu bài. Ví dụ cue bắt đầu ở giây 262, đoạn bắt đầu ở giây 260, câu được lưu với `start: 2`. Việc tạo transcript không tự lưu bài.
+
+Gửi `translate: true` để yêu cầu **Dịch sang tiếng Việt**. Mỗi cue trả thêm `vi`. Dịch theo nhóm câu liền nhau để giữ ngữ cảnh, rồi ghép kết quả theo thứ tự từng cue. Dùng `OPENAI_API_KEY` trên backend và có thể đặt `TRANSCRIPT_TRANSLATION_MODEL` (mặc định `gpt-4.1-mini`). Yêu cầu dịch có thể phát sinh phí OpenAI. Nếu thiếu key, yêu cầu vượt giới hạn dịch tự động (300 câu, 1.000 ký tự mỗi câu), hết thời gian hoặc provider lỗi, API vẫn trả transcript với `vi` rỗng. CMS hiện đọc pinyin từ transcript. Để nhận bản dịch tự động, cần bổ sung `vi` vào schema cue, mapper và hàm nhập câu. DTO lưu bài đã có `sentences[].vi`.
+
+## 3. API cho app học
+
+Hai route đọc là đủ để bài đã đăng xuất hiện trên app. Dùng quyền người học theo cơ chế xác thực hiện có của Workhub.
+
+| Phương thức và đường dẫn | Dữ liệu |
+| --- | --- |
+| `GET /lessons?hskLevel=1&topic=Mua%20sắm&page=0&size=20` | Danh sách phân trang chỉ gồm bài `live`, với các trường thẻ như ở CMS. |
+| `GET /lessons/{id}` | Chi tiết bài `live`, gồm video, mốc đoạn và các câu. Trả 404 cho bài nháp hoặc ID không tồn tại. |
+
+App phát YouTube trong đoạn đã lưu. Nếu gọi trình phát bằng mốc video gốc, app cộng `clip_start` với mốc của câu. CMS hiện chưa có thao tác quản trị lượt nghe hoặc chấm bài, nên hai API đọc này chỉ phục vụ hiển thị và phát nội dung.
+
+## 4. Mã lỗi và thay đổi cần nối ở FE
+
+| HTTP | Cách dùng |
+| --- | --- |
+| 400 | Dữ liệu bài sai. CMS đọc `message` từ response để hiển thị lỗi. |
+| 401 | Thiếu hoặc hết hạn token. Dùng luồng refresh Workhub hiện có. |
+| 403 | Tài khoản thiếu quyền quản trị. |
+| 404 | Bài không tồn tại, app yêu cầu bài chưa đăng, hoặc endpoint transcript không tìm được cue. |
+| 409 | Revision cũ. CMS giữ nội dung đang chỉnh và báo người dùng tải lại trước khi lưu. |
+| 413 | Đoạn quá dài khi phải nhận dạng giọng nói ở endpoint transcript. Giới hạn nhận dạng là cấu hình riêng với giới hạn bài nghe 180 giây. |
+| 502 / 503 | Dịch vụ transcript bên ngoài lỗi hoặc máy chủ chưa sẵn sàng thực hiện tác vụ. |
+
+Khi nối API lưu bài, chuyển datasource bài nghe sang `/admin/lessons`, đọc `data` từ envelope và đưa tìm kiếm/phân trang về danh sách server. Bài mới gọi `POST`, rồi dùng ID server trả về cho route chỉnh sửa. Bài đã lưu gọi `PUT` và giữ revision mới sau mỗi lần lưu. Datasource cũ đang dùng `PUT /lessons/{id}` theo kiểu upsert và đọc JSON trực tiếp.

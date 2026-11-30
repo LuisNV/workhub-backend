@@ -27,13 +27,15 @@ class TranscriptService {
 
     private final YoutubeMedia youtube;
     private final SpeechTranscriber speech;
+    private final TranscriptTranslator translator;
     private final int maxSpeechSeconds;
     private final Semaphore capacity = new Semaphore(2);
 
-    TranscriptService(YoutubeMedia youtube, SpeechTranscriber speech,
+    TranscriptService(YoutubeMedia youtube, SpeechTranscriber speech, TranscriptTranslator translator,
                       @Value("${app.transcript.max-speech-seconds:300}") int maxSpeechSeconds) {
         this.youtube = youtube;
         this.speech = speech;
+        this.translator = translator;
         if (maxSpeechSeconds < 1 || maxSpeechSeconds > 600) {
             throw new IllegalArgumentException("Transcript speech limit must be between 1 and 600 seconds");
         }
@@ -50,14 +52,17 @@ class TranscriptService {
         }
         if (!capacity.tryAcquire()) throw new ApiException(TRANSCRIPT_UNAVAILABLE);
         try {
-            return resolve(request.videoId(), start, end);
+            long deadline = System.nanoTime() + Duration.ofSeconds(165).toNanos();
+            Result result = resolve(request.videoId(), start, end, deadline);
+            return request.translate()
+                    ? new Result(result.source(), result.language(), translator.translate(result.cues(), deadline))
+                    : result;
         } finally {
             capacity.release();
         }
     }
 
-    private Result resolve(String videoId, double start, double end) {
-        long deadline = System.nanoTime() + Duration.ofSeconds(165).toNanos();
+    private Result resolve(String videoId, double start, double end, long deadline) {
         try (var workspace = new YoutubeMedia.Workspace(Files.createTempDirectory("workhub-transcript-"))) {
             JsonNode info = youtube.metadata(workspace.path(), videoId, deadline);
             double duration = info.path("duration").asDouble(0);

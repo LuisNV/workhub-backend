@@ -93,6 +93,7 @@ app:
     yt-dlp: ${TRANSCRIPT_YT_DLP:yt-dlp}
     max-speech-seconds: ${TRANSCRIPT_MAX_SPEECH_SECONDS:300}
     openai-api-key: ${OPENAI_API_KEY:}
+    translation-model: ${TRANSCRIPT_TRANSLATION_MODEL:gpt-4.1-mini}
   hsk:
     syllabus: 3.0-2025
   jwt:

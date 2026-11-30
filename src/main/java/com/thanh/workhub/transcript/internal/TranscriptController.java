@@ -1,5 +1,6 @@
 package com.thanh.workhub.transcript.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -24,9 +25,22 @@ class TranscriptController {
     }
 
     record Request(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{11}") String videoId,
-                   @NotNull @Pattern(regexp = "zh") String language, Double start, Double end) {}
+                   @NotNull @Pattern(regexp = "zh") String language, Double start, Double end, boolean translate) {
+        Request(String videoId, String language, Double start, Double end) {
+            this(videoId, language, start, end, false);
+        }
+    }
 
-    record Cue(double start, Double end, String text, String pinyin) {}
+    record Cue(double start, Double end, String text, String pinyin,
+               @JsonInclude(JsonInclude.Include.NON_NULL) String vi) {
+        Cue(double start, Double end, String text, String pinyin) {
+            this(start, end, text, pinyin, null);
+        }
+
+        Cue withVietnamese(String vietnamese) {
+            return new Cue(start, end, text, pinyin, vietnamese);
+        }
+    }
 
     record Result(String source, String language, List<Cue> cues) {}
 }

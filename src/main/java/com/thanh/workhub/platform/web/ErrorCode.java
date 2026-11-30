@@ -81,7 +81,8 @@ public enum ErrorCode {
     IDENTIFIER_INVALID(1025, HttpStatus.BAD_REQUEST, "Vui lòng nhập email hoặc số điện thoại hợp lệ"),
 
     // Từ vựng HSK
-    HSK_WORD_NOT_FOUND(1026, HttpStatus.NOT_FOUND, "Không tìm thấy từ vựng");
+    HSK_WORD_NOT_FOUND(1026, HttpStatus.NOT_FOUND, "Không tìm thấy từ vựng"),
+    LESSON_NOT_FOUND(1027, HttpStatus.NOT_FOUND, "Không tìm thấy bài nghe");
 
     private final int code;
     private final HttpStatus status;

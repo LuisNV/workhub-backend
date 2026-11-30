@@ -18,7 +18,8 @@ class TranscriptServiceTest {
     private final ObjectMapper json = new ObjectMapper();
     private final YoutubeMedia youtube = mock(YoutubeMedia.class);
     private final SpeechTranscriber speech = mock(SpeechTranscriber.class);
-    private final TranscriptService service = new TranscriptService(youtube, speech, 300);
+    private final TranscriptTranslator translator = mock(TranscriptTranslator.class);
+    private final TranscriptService service = new TranscriptService(youtube, speech, translator, 300);
 
     @Test
     void prefersManualCaptionsAndKeepsOriginalFractionalTimes() throws Exception {
@@ -41,7 +42,29 @@ class TranscriptServiceTest {
         var response = json.readTree(json.writeValueAsString(result));
         assertThat(response.path("cues").get(0).path("pinyin").asText()).isEqualTo("nǐ hǎo");
         verify(youtube, never()).captions(any(), eq(VIDEO), anyString(), eq(true), anyLong());
-        verifyNoInteractions(speech);
+        verifyNoInteractions(speech, translator);
+    }
+
+    @Test
+    void addsVietnameseWhenRequestedAndKeepsCuesWithoutProviderKey() throws Exception {
+        when(youtube.metadata(any(), eq(VIDEO), anyLong())).thenReturn(json.readTree("""
+                {"duration":900,"subtitles":{"zh-Hans":[{"ext":"json3"}]}}
+                """));
+        when(youtube.captions(any(), eq(VIDEO), eq("zh-Hans"), eq(false), anyLong()))
+                .thenReturn(json.readTree("""
+                {"events":[{"tStartMs":262000,"segs":[{"utf8":"你好"}]}]}
+                """));
+        var original = new Cue(262, null, "你好", "nǐ hǎo");
+        when(translator.translate(eq(List.of(original)), anyLong())).thenReturn(List.of(original.withVietnamese("Chào bạn.")));
+        assertThat(service.transcript(new Request(VIDEO, "zh", 260.0, 335.0, true)).cues())
+                .containsExactly(original.withVietnamese("Chào bạn."));
+        assertThat(new TranscriptTranslator(json, "", "gpt-4.1-mini").translate(List.of(original), Long.MAX_VALUE))
+                .containsExactly(original.withVietnamese(""));
+        assertThat(TranscriptTranslator.parseTranslations(
+                json.readTree("{\"translations\":[\"Chào bạn.\",\"Mười lăm tệ.\"]}"), 2))
+                .containsExactly("Chào bạn.", "Mười lăm tệ.");
+        assertThatThrownBy(() -> TranscriptTranslator.parseTranslations(json.readTree("{\"translations\":[]}"), 2))
+                .isInstanceOf(java.io.IOException.class);
     }
 
     @Test
