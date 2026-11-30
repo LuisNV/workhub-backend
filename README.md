@@ -178,4 +178,6 @@ Gửi `videoId`, `language: "zh"` và hai mốc `start` / `end` theo giây trên
 - `TRANSCRIPT_MAX_SPEECH_SECONDS` mặc định là 300. Đoạn vượt giới hạn nhận HTTP 413 khi cần nhận dạng. Cấu hình timeout của proxy và load balancer phù hợp với thời gian chờ 180 giây của CMS.
 
 Kết quả dùng envelope API chuẩn và trả `data.source` là `captions`, `auto_captions` hoặc `speech`.
+Mỗi phần tử trong `data.cues` có dạng `{"start":262.5,"end":266.5,"text":"你好","pinyin":"nǐ hǎo"}`.
+Backend tạo pinyin có dấu thanh từ chữ Hán bằng ICU. Biên tập viên có thể cần sửa cách đọc của các chữ đa âm.
 HTTP 404 nghĩa là các nguồn khả dụng không có câu. Lỗi kết nối nhà cung cấp nhận HTTP 502. Máy chủ thiếu cấu hình hoặc đang đầy tải nhận HTTP 503.

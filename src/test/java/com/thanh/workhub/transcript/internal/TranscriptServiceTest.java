@@ -37,7 +37,9 @@ class TranscriptServiceTest {
         var result = service.transcript(new Request(VIDEO, "zh", 260.5, 335.0));
         assertThat(result.source()).isEqualTo("captions");
         assertThat(result.language()).isEqualTo("zh-Hans");
-        assertThat(result.cues()).containsExactly(new Cue(262.5, null, "你好"), new Cue(267.25, 335.0, "你好"));
+        assertThat(result.cues()).containsExactly(new Cue(262.5, null, "你好", "nǐ hǎo"), new Cue(267.25, 335.0, "你好", "nǐ hǎo"));
+        var response = json.readTree(json.writeValueAsString(result));
+        assertThat(response.path("cues").get(0).path("pinyin").asText()).isEqualTo("nǐ hǎo");
         verify(youtube, never()).captions(any(), eq(VIDEO), anyString(), eq(true), anyLong());
         verifyNoInteractions(speech);
     }
@@ -58,7 +60,7 @@ class TranscriptServiceTest {
                 """));
         var result = service.transcript(new Request(VIDEO, "zh", 260.0, 335.0));
         assertThat(result.source()).isEqualTo("auto_captions");
-        assertThat(result.cues()).containsExactly(new Cue(262.0, null, "你好"));
+        assertThat(result.cues()).containsExactly(new Cue(262.0, null, "你好", "nǐ hǎo"));
         verify(youtube, never()).captions(any(), eq(VIDEO), eq("zh"), eq(true), anyLong());
         verifyNoInteractions(speech);
     }
@@ -73,11 +75,11 @@ class TranscriptServiceTest {
         Path audio = Path.of("sample.mp3");
         when(youtube.audio(any(), eq(VIDEO), eq(260.5), eq(335.0), anyLong())).thenReturn(audio);
         when(speech.transcribe(eq(audio), eq(260.5), eq(335.0), anyLong()))
-                .thenReturn(List.of(new Cue(262.5, 264.0, "你好"))).thenReturn(List.of());
+                .thenReturn(List.of(new Cue(262.5, 264.0, "你好", "nǐ hǎo"))).thenReturn(List.of());
         var request = new Request(VIDEO, "zh", 260.5, 335.0);
         var result = service.transcript(request);
         assertThat(result.source()).isEqualTo("speech");
-        assertThat(result.cues()).containsExactly(new Cue(262.5, 264.0, "你好"));
+        assertThat(result.cues()).containsExactly(new Cue(262.5, 264.0, "你好", "nǐ hǎo"));
         assertThatThrownBy(() -> service.transcript(request))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(404));
     }
@@ -88,7 +90,7 @@ class TranscriptServiceTest {
                 {"text":"你好","segments":[{"start":2.25,"end":3.5,"text":"你好"}]}
                 """);
         assertThat(SpeechTranscriber.speechCues(response, 260.5, 335.0))
-                .containsExactly(new Cue(262.75, 264.0, "你好"));
+                .containsExactly(new Cue(262.75, 264.0, "你好", "nǐ hǎo"));
         assertThat(SpeechTranscriber.speechCues(json.readTree("{\"text\":\"\"}"), 0, 40)).isEmpty();
     }
 

@@ -26,7 +26,7 @@ class TranscriptController {
     record Request(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{11}") String videoId,
                    @NotNull @Pattern(regexp = "zh") String language, Double start, Double end) {}
 
-    record Cue(double start, Double end, String text) {}
+    record Cue(double start, Double end, String text, String pinyin) {}
 
     record Result(String source, String language, List<Cue> cues) {}
 }

@@ -3,6 +3,7 @@ package com.thanh.workhub.transcript.internal;
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.ibm.icu.text.Transliterator;
 import com.thanh.workhub.platform.web.ApiException;
 import com.thanh.workhub.transcript.internal.TranscriptController.Cue;
 import com.thanh.workhub.transcript.internal.TranscriptController.Request;
@@ -22,6 +23,8 @@ import org.springframework.web.util.HtmlUtils;
 
 @Service
 class TranscriptService {
+    private static final Transliterator HAN_TO_PINYIN = Transliterator.getInstance("Han-Latin");
+
     private final YoutubeMedia youtube;
     private final SpeechTranscriber speech;
     private final int maxSpeechSeconds;
@@ -129,7 +132,7 @@ class TranscriptService {
                 .replaceAll("[\\s\\p{Z}]+", " ").strip();
         if (text.codePoints().noneMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN)) return;
         Double finish = end != null && Double.isFinite(end) && end > time ? Math.min(end, to) : null;
-        cues.add(new Cue(time, finish, text));
+        cues.add(new Cue(time, finish, text, HAN_TO_PINYIN.transliterate(text)));
     }
 
     static List<Cue> sorted(List<Cue> cues) {
