@@ -35,6 +35,11 @@ public enum ErrorCode {
     MAIL_SEND_FAILED(502, HttpStatus.BAD_GATEWAY, "Không thể gửi email, vui lòng thử lại"),
     MAIL_DISABLED(503, HttpStatus.SERVICE_UNAVAILABLE, "Chức năng gửi email chưa được bật"),
 
+    TRANSCRIPT_NOT_FOUND(404, HttpStatus.NOT_FOUND, "Không có phụ đề tiếng Trung và không nhận dạng được giọng nói"),
+    TRANSCRIPT_TOO_LONG(413, HttpStatus.PAYLOAD_TOO_LARGE, "Đoạn nhận dạng quá dài. Hãy chọn một đoạn ngắn hơn"),
+    TRANSCRIPT_PROVIDER_FAILED(502, HttpStatus.BAD_GATEWAY, "Không lấy được transcript từ nhà cung cấp. Vui lòng thử lại"),
+    TRANSCRIPT_UNAVAILABLE(503, HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ transcript tạm thời không khả dụng"),
+
     // Lỗi nghiệp vụ: code >= 1000
     CURRENT_PASSWORD_REQUIRED(1001, HttpStatus.CONFLICT, "Vui lòng nhập mật khẩu hiện tại để đổi email"),
     CURRENT_PASSWORD_INCORRECT(1002, HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng"),

@@ -165,3 +165,17 @@ Cần header `Authorization: Bearer <access-token>`. User ID lấy từ subject 
 API tại `/api/v1/admin/vocab`, dùng chung từ điển HSK và giữ nguyên tiến độ Mobile.
 Có tạo/sửa, tìm kiếm/phân trang, xuất bản/ẩn, phân quyền ADMIN/EDITOR và kiểm tra revision.
 Xem [hợp đồng API, cấp quyền và hướng dẫn tích hợp CMS](docs/cms-vocabulary-api.md).
+
+## API transcript YouTube cho CMS
+
+Gọi `POST /api/v1/admin/youtube/transcripts` bằng JWT của tài khoản có quyền `ADMIN` hoặc `EDITOR`.
+Gửi `videoId`, `language: "zh"` và hai mốc `start` / `end` theo giây trên video gốc.
+Đặt cả hai mốc thành `null` để yêu cầu toàn bộ video. Mốc trả về vẫn tính trên video gốc.
+
+- Cài [yt-dlp](https://github.com/yt-dlp/yt-dlp) và FFmpeg trên máy chủ. Để chạy extractor YouTube, cài thêm runtime JavaScript và các thành phần EJS theo hướng dẫn cài đặt của yt-dlp. Có thể đặt `TRANSCRIPT_YT_DLP` thành đường dẫn tuyệt đối tới executable.
+- Cho phép kết nối HTTPS đến YouTube và các máy chủ phân phối phụ đề/audio của YouTube.
+- Đặt `OPENAI_API_KEY` trong cấu hình bảo mật của máy chủ nếu cần nhận dạng. Khi không có phụ đề tiếng Trung phù hợp, backend cắt đoạn audio được yêu cầu và gửi đoạn đó đến API OpenAI. Môi trường chạy cần truy cập `api.openai.com`.
+- `TRANSCRIPT_MAX_SPEECH_SECONDS` mặc định là 300. Đoạn vượt giới hạn nhận HTTP 413 khi cần nhận dạng. Cấu hình timeout của proxy và load balancer phù hợp với thời gian chờ 180 giây của CMS.
+
+Kết quả dùng envelope API chuẩn và trả `data.source` là `captions`, `auto_captions` hoặc `speech`.
+HTTP 404 nghĩa là các nguồn khả dụng không có câu. Lỗi kết nối nhà cung cấp nhận HTTP 502. Máy chủ thiếu cấu hình hoặc đang đầy tải nhận HTTP 503.
