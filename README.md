@@ -159,3 +159,9 @@ Cần header `Authorization: Bearer <access-token>`. User ID lấy từ subject 
   (đăng nhập bằng email cần xác thực; đăng nhập bằng số điện thoại vẫn dùng được).
 - Số điện thoại thuộc user khác → `1004`. Migration V9 thêm unique constraint cho trường hợp ghi đồng thời.
 - Mọi kiểm tra chạy trước khi thay đổi dữ liệu. Thành công trả HTTP 200, hồ sơ mới nằm trong `data`.
+
+## TingTing CMS: quản trị từ vựng
+
+API tại `/api/v1/admin/vocab`, dùng chung từ điển HSK và giữ nguyên tiến độ Mobile.
+Có tạo/sửa, tìm kiếm/phân trang, xuất bản/ẩn, phân quyền ADMIN/EDITOR và kiểm tra revision.
+Xem [hợp đồng API, cấp quyền và hướng dẫn tích hợp CMS](docs/cms-vocabulary-api.md).

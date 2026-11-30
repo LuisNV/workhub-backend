@@ -24,6 +24,7 @@ import com.thanh.workhub.user.UserProfileResponse;
         "app.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 @Import(SecurityConfig.class)
 class AuthControllerTest {
+    @MockitoBean com.thanh.workhub.platform.security.CmsAuthorization cmsAuthorization;
     @Autowired MockMvc mvc;
     @MockitoBean AuthService auth;
     @MockitoBean RefreshTokenService refreshTokens;

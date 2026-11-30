@@ -112,7 +112,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            CmsAuthorization cmsAuthorization
     ) throws Exception {
 
         return http
@@ -159,6 +160,8 @@ public class SecurityConfig {
                     HttpMethod.GET,
                     "/actuator/health"
                 ).permitAll()
+
+                .requestMatchers("/api/v1/admin/**").access(cmsAuthorization)
 
                 // API còn lại cần xác thực
                 .anyRequest().authenticated()

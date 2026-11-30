@@ -35,7 +35,7 @@ public class HskProgressRepository {
     public Set<WordKey> existingWords(String syllabus, Collection<WordKey> words) {
         String sql = """
                 SELECT level, entry_number FROM hsk_vocabulary
-                WHERE syllabus = :syllabus AND (level, entry_number) IN (:words)
+                WHERE publish_status = 'live' AND syllabus = :syllabus AND (level, entry_number) IN (:words)
                 """;
         var params = new MapSqlParameterSource("syllabus", syllabus).addValue("words", tuples(words));
         return new HashSet<>(jdbc.query(sql, params,

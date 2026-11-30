@@ -55,7 +55,7 @@ public class HskVocabularyQueries {
                     SELECT level, entry_number, hanzi, audio_path, practice_syllable, practice_position,
                            practice_tone, row_number() OVER (PARTITION BY practice_tone ORDER BY random()) AS rank
                     FROM hsk_vocabulary
-                    WHERE syllabus = :syllabus AND practice_tone IS NOT NULL AND nullif(audio_path, '') IS NOT NULL
+                    WHERE publish_status = 'live' AND syllabus = :syllabus AND practice_tone IS NOT NULL AND nullif(audio_path, '') IS NOT NULL
                 ) candidates
                 ORDER BY rank, random() LIMIT 10
                 """;
@@ -70,9 +70,9 @@ public class HskVocabularyQueries {
     public Optional<DailyWordResponse> findDailyWord(String syllabus, LocalDate date) {
         String sql = """
                 SELECT level, entry_number, hanzi, pinyin, meaning_vi, han_viet, word_type_vi, audio_path
-                FROM hsk_vocabulary WHERE syllabus = :syllabus
+                FROM hsk_vocabulary WHERE publish_status = 'live' AND syllabus = :syllabus
                 ORDER BY level, entry_number LIMIT 1
-                OFFSET (SELECT mod(:day, nullif(count(*), 0)) FROM hsk_vocabulary WHERE syllabus = :syllabus)
+                OFFSET (SELECT mod(:day, nullif(count(*), 0)) FROM hsk_vocabulary WHERE publish_status = 'live' AND syllabus = :syllabus)
                 """;
         var params = new MapSqlParameterSource("syllabus", syllabus).addValue("day", date.toEpochDay());
         return jdbc.query(sql, params, (rs, i) -> new DailyWordResponse(date, rs.getInt("level"),
@@ -89,7 +89,7 @@ public class HskVocabularyQueries {
                        COUNT(*) FILTER (WHERE p.status = 'MASTERED') AS mastered,
                        COUNT(*) FILTER (WHERE p.status = 'LEARNING') AS learning
                 """ + FROM_WORDS_WITH_PROGRESS + """
-                WHERE v.syllabus = :syllabus
+                WHERE v.publish_status = 'live' AND v.syllabus = :syllabus
                 GROUP BY v.level
                 """;
         return jdbc.query(sql, params(userId, syllabus), (rs, i) -> new LevelCounts(rs.getInt("level"),
@@ -108,7 +108,7 @@ public class HskVocabularyQueries {
         String sql = """
                 SELECT v.entry_number, v.hanzi, v.pinyin, v.meaning_vi, v.audio_path, p.status
                 """ + FROM_WORDS_WITH_PROGRESS + where(status) + """
-                ORDER BY v.entry_number
+                ORDER BY v.display_order NULLS LAST, v.entry_number
                 LIMIT :limit OFFSET :offset
                 """;
         var params = params(userId, syllabus, level, status).addValue("limit", limit).addValue("offset", offset);
@@ -122,7 +122,7 @@ public class HskVocabularyQueries {
                 SELECT v.entry_number, v.level, v.hanzi, v.pinyin, v.meaning_vi, v.audio_path, p.status,
                        v.han_viet, v.han_viet_note_vi, v.word_type_vi, v.usage_note_vi
                 """ + FROM_WORDS_WITH_PROGRESS + """
-                WHERE v.syllabus = :syllabus AND v.level = :level AND v.entry_number = :entryNumber
+                WHERE v.publish_status = 'live' AND v.syllabus = :syllabus AND v.level = :level AND v.entry_number = :entryNumber
                 """;
         var params = params(userId, syllabus).addValue("level", level).addValue("entryNumber", entryNumber);
         return jdbc.query(sql, params, (rs, i) -> new HskWordDetailResponse(rs.getInt("entry_number"),
@@ -156,7 +156,7 @@ public class HskVocabularyQueries {
                   ON p.user_id = :userId AND p.syllabus = v.syllabus
                  AND p.level = v.level AND p.entry_number = v.entry_number
                 """ + FIRST_EXAMPLE + """
-                WHERE v.syllabus = :syllabus AND v.level = :level AND p.due_at <= :now
+                WHERE v.publish_status = 'live' AND v.syllabus = :syllabus AND v.level = :level AND p.due_at <= :now
                 ORDER BY p.due_at, v.entry_number
                 LIMIT :limit
                 """;
@@ -168,8 +168,8 @@ public class HskVocabularyQueries {
     /** Từ chưa học theo thứ tự giáo trình. */
     public List<FlashcardResponse> findNewCards(long userId, String syllabus, int level, int limit) {
         String sql = FLASHCARD_SELECT + FROM_WORDS_WITH_PROGRESS + FIRST_EXAMPLE + """
-                WHERE v.syllabus = :syllabus AND v.level = :level AND p.user_id IS NULL
-                ORDER BY v.entry_number
+                WHERE v.publish_status = 'live' AND v.syllabus = :syllabus AND v.level = :level AND p.user_id IS NULL
+                ORDER BY v.display_order NULLS LAST, v.entry_number
                 LIMIT :limit
                 """;
         var params = params(userId, syllabus).addValue("level", level).addValue("limit", limit);
@@ -199,7 +199,7 @@ public class HskVocabularyQueries {
     }
 
     private static String where(WordStatus status) {
-        String base = "WHERE v.syllabus = :syllabus AND v.level = :level\n";
+        String base = "WHERE v.publish_status = 'live' AND v.syllabus = :syllabus AND v.level = :level\n";
         if (status == null) return base;
         if (status == WordStatus.NOT_STARTED) return base + "  AND p.user_id IS NULL\n";
         return base + "  AND p.status = :status\n";

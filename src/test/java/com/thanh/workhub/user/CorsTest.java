@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "app.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 @Import(SecurityConfig.class)
 class CorsTest {
+    @MockitoBean com.thanh.workhub.platform.security.CmsAuthorization cmsAuthorization;
     @Autowired MockMvc mvc;
     @MockitoBean UserService service;
     @MockitoBean com.thanh.workhub.user.internal.application.AvatarService avatarService;

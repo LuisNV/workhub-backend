@@ -29,6 +29,8 @@ import com.thanh.workhub.user.internal.application.UserService;
 @Import(SecurityConfig.class)
 @WithMockUser
 class UserControllerTest {
+    @MockitoBean com.thanh.workhub.platform.security.CmsAuthorization cmsAuthorization;
+
  @Autowired MockMvc mvc;
  @MockitoBean UserService service;
  @MockitoBean AvatarService avatarService;
