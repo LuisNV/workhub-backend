@@ -8,9 +8,15 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thanh.workhub.platform.web.ApiException;
 import com.thanh.workhub.transcript.internal.TranscriptController.Cue;
+import com.thanh.workhub.transcript.internal.TranscriptController.HskWord;
 import com.thanh.workhub.transcript.internal.TranscriptController.Request;
+import com.thanh.workhub.transcript.internal.TranscriptController.VocabularyItem;
+import com.thanh.workhub.transcript.internal.TranscriptController.Word;
+import com.thanh.workhub.transcript.internal.TranscriptTranslator.Translation;
+import com.thanh.workhub.vocabulary.HskDictionary;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class TranscriptServiceTest {
@@ -19,7 +25,10 @@ class TranscriptServiceTest {
     private final YoutubeMedia youtube = mock(YoutubeMedia.class);
     private final SpeechTranscriber speech = mock(SpeechTranscriber.class);
     private final TranscriptTranslator translator = mock(TranscriptTranslator.class);
-    private final TranscriptService service = new TranscriptService(youtube, speech, translator, 300);
+    private final TranscriptVocabulary vocabulary = new TranscriptVocabulary(words -> Map.of(
+            "你好", new HskDictionary.Entry(1, 147, "你好", "nǐhǎo", "xin chào")),
+            new WordExplainer(json, new GeminiClient(json, ""), "gemini-2.5-flash"));
+    private final TranscriptService service = new TranscriptService(youtube, speech, translator, vocabulary, 300);
 
     @Test
     void prefersManualCaptionsAndKeepsOriginalFractionalTimes() throws Exception {
@@ -55,16 +64,36 @@ class TranscriptServiceTest {
                 {"events":[{"tStartMs":262000,"segs":[{"utf8":"你好"}]}]}
                 """));
         var original = new Cue(262, null, "你好", "nǐ hǎo");
-        when(translator.translate(eq(List.of(original)), anyLong())).thenReturn(List.of(original.withVietnamese("Chào bạn.")));
-        assertThat(service.transcript(new Request(VIDEO, "zh", 260.0, 335.0, true)).cues())
-                .containsExactly(original.withVietnamese("Chào bạn."));
+        when(translator.translate(eq(List.of(original)), anyLong()))
+                .thenReturn(List.of(new Translation("Chào bạn.", List.of("你好"))));
+        var hello = new Word("你好", "nǐ hǎo", new HskWord(1, 147, "你好", "nǐhǎo", "xin chào"));
+        var result = service.transcript(new Request(VIDEO, "zh", 260.0, 335.0, true));
+        assertThat(result.cues()).containsExactly(original.withTranslation("Chào bạn.", List.of(hello)));
+        assertThat(result.vocabulary()).isEmpty();
         assertThat(new TranscriptTranslator(json, new GeminiClient(json, ""), "gemini-2.5-flash").translate(List.of(original), Long.MAX_VALUE))
-                .containsExactly(original.withVietnamese(""));
-        assertThat(TranscriptTranslator.parseTranslations(
-                json.readTree("{\"translations\":[\"Chào bạn.\",\"Mười lăm tệ.\"]}"), 2))
-                .containsExactly("Chào bạn.", "Mười lăm tệ.");
+                .containsExactly(Translation.NONE);
+        assertThat(TranscriptTranslator.parseTranslations(json.readTree("""
+                {"translations":[{"vi":"Chào bạn.","words":["你好"]},{"vi":"Mười lăm tệ.","words":"x"}]}
+                """), 2))
+                .containsExactly(new Translation("Chào bạn.", List.of("你好")), new Translation("Mười lăm tệ.", null));
         assertThatThrownBy(() -> TranscriptTranslator.parseTranslations(json.readTree("{\"translations\":[]}"), 2))
                 .isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
+    void translatesByDefaultUnlessExplicitlyDisabled() throws Exception {
+        assertThat(json.readValue("{\"videoId\":\"q8Tz3mLr0Vk\",\"language\":\"zh\"}", Request.class).translate()).isTrue();
+        assertThat(json.readValue("{\"videoId\":\"q8Tz3mLr0Vk\",\"language\":\"zh\",\"translate\":null}", Request.class).translate()).isTrue();
+        assertThat(json.readValue("{\"videoId\":\"q8Tz3mLr0Vk\",\"language\":\"zh\",\"translate\":false}", Request.class).translate()).isFalse();
+    }
+
+    @Test
+    void omitsTranslationFieldsUnlessRequested() throws Exception {
+        var plain = json.readTree(json.writeValueAsString(
+                new TranscriptController.Result("captions", "zh", List.of(new Cue(1, null, "你好", "nǐ hǎo")))));
+        assertThat(plain.has("vocabulary")).isFalse();
+        assertThat(plain.path("cues").get(0).has("vi")).isFalse();
+        assertThat(plain.path("cues").get(0).has("words")).isFalse();
     }
 
     @Test
@@ -74,10 +103,11 @@ class TranscriptServiceTest {
         var parts = candidate.putObject("content").putArray("parts");
         parts.addObject().put("thought", true).put("text", "internal");
         var expected = json.createObjectNode();
-        expected.putArray("translations").add("Chào bạn.");
+        expected.putArray("translations").addObject().put("vi", "Chào bạn.").putArray("words").add("你好");
         parts.addObject().put("text", expected.toString());
         var structured = GeminiClient.generatedJson(json, response);
-        assertThat(TranscriptTranslator.parseTranslations(structured, 1)).containsExactly("Chào bạn.");
+        assertThat(TranscriptTranslator.parseTranslations(structured, 1))
+                .containsExactly(new Translation("Chào bạn.", List.of("你好")));
         assertThatThrownBy(() -> GeminiClient.generatedJson(json, json.readTree("""
                 {"candidates":[{"finishReason":"MAX_TOKENS"}]}
                 """))).isInstanceOf(java.io.IOException.class);

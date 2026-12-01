@@ -25,22 +25,54 @@ class TranscriptController {
     }
 
     record Request(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{11}") String videoId,
-                   @NotNull @Pattern(regexp = "zh") String language, Double start, Double end, boolean translate) {
+                   @NotNull @Pattern(regexp = "zh") String language, Double start, Double end, Boolean translate) {
+        /** Không gửi {@code translate} thì mặc định dịch; muốn tắt phải gửi {@code false}. */
+        Request {
+            translate = translate == null || translate;
+        }
+
         Request(String videoId, String language, Double start, Double end) {
             this(videoId, language, start, end, false);
         }
     }
 
     record Cue(double start, Double end, String text, String pinyin,
-               @JsonInclude(JsonInclude.Include.NON_NULL) String vi) {
+               @JsonInclude(JsonInclude.Include.NON_NULL) String vi,
+               @JsonInclude(JsonInclude.Include.NON_NULL) List<Word> words) {
         Cue(double start, Double end, String text, String pinyin) {
-            this(start, end, text, pinyin, null);
+            this(start, end, text, pinyin, null, null);
         }
 
-        Cue withVietnamese(String vietnamese) {
-            return new Cue(start, end, text, pinyin, vietnamese);
+        Cue withTranslation(String vietnamese, List<Word> words) {
+            return new Cue(start, end, text, pinyin, vietnamese, words);
         }
     }
 
-    record Result(String source, String language, List<Cue> cues) {}
+    /** Một từ trong câu theo thứ tự xuất hiện; {@code hsk = null} khi từ không có trong từ điển HSK. */
+    record Word(String text, String pinyin, HskWord hsk) {}
+
+    record HskWord(int level, int entryNumber, String hanzi, String pinyin, String meaningVi) {}
+
+    /**
+     * Từ chưa có trong từ điển HSK, không trùng lặp, theo số lần xuất hiện giảm dần. Các trường từ
+     * {@code meaningVi} trở đi do AI sinh: là {@code null} khi AI không giải thích được từ đó.
+     * {@code hskLevel} là cấp AI ước lượng, {@code null} nếu từ không thuộc HSK.
+     */
+    record VocabularyItem(String hanzi, String pinyin, int count, String meaningVi, String hanViet, Integer hskLevel,
+                          String wordType, List<Decomposition> decomposition, List<Example> examples) {}
+
+    /** Chiết tự một chữ, cùng định dạng với màn chi tiết từ HSK. */
+    record Decomposition(String character, String hanViet, String layoutVi, List<Component> components,
+                         String mnemonicVi) {}
+
+    record Component(String character, String hanViet, String meaningVi) {}
+
+    record Example(String sentenceZh, String pinyin, String translationVi) {}
+
+    record Result(String source, String language, List<Cue> cues,
+                  @JsonInclude(JsonInclude.Include.NON_NULL) List<VocabularyItem> vocabulary) {
+        Result(String source, String language, List<Cue> cues) {
+            this(source, language, cues, null);
+        }
+    }
 }

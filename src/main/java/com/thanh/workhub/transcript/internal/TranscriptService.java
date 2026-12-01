@@ -28,14 +28,16 @@ class TranscriptService {
     private final YoutubeMedia youtube;
     private final SpeechTranscriber speech;
     private final TranscriptTranslator translator;
+    private final TranscriptVocabulary vocabulary;
     private final int maxSpeechSeconds;
     private final Semaphore capacity = new Semaphore(2);
 
     TranscriptService(YoutubeMedia youtube, SpeechTranscriber speech, TranscriptTranslator translator,
-                      @Value("${app.transcript.max-speech-seconds:300}") int maxSpeechSeconds) {
+                      TranscriptVocabulary vocabulary, @Value("${app.transcript.max-speech-seconds:300}") int maxSpeechSeconds) {
         this.youtube = youtube;
         this.speech = speech;
         this.translator = translator;
+        this.vocabulary = vocabulary;
         if (maxSpeechSeconds < 1 || maxSpeechSeconds > 600) {
             throw new IllegalArgumentException("Transcript speech limit must be between 1 and 600 seconds");
         }
@@ -55,7 +57,7 @@ class TranscriptService {
             long deadline = System.nanoTime() + Duration.ofSeconds(165).toNanos();
             Result result = resolve(request.videoId(), start, end, deadline);
             return request.translate()
-                    ? new Result(result.source(), result.language(), translator.translate(result.cues(), deadline))
+                    ? vocabulary.annotate(result, translator.translate(result.cues(), deadline), deadline)
                     : result;
         } finally {
             capacity.release();
@@ -137,7 +139,13 @@ class TranscriptService {
                 .replaceAll("[\\s\\p{Z}]+", " ").strip();
         if (text.codePoints().noneMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN)) return;
         Double finish = end != null && Double.isFinite(end) && end > time ? Math.min(end, to) : null;
-        cues.add(new Cue(time, finish, text, HAN_TO_PINYIN.transliterate(text)));
+        cues.add(new Cue(time, finish, text, pinyin(text)));
+    }
+
+    static String pinyin(String text) {
+        synchronized (HAN_TO_PINYIN) {
+            return HAN_TO_PINYIN.transliterate(text);
+        }
     }
 
     static List<Cue> sorted(List<Cue> cues) {

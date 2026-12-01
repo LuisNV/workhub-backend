@@ -36,7 +36,7 @@ class SpeechTranscriber {
     private final String model;
 
     SpeechTranscriber(GeminiClient gemini,
-                      @Value("${app.transcript.speech-model:gemini-2.5-flash}") String model) {
+                      @Value("${app.transcript.speech-model:gemini-3.8-flash}") String model) {
         this.gemini = gemini;
         this.model = model;
     }

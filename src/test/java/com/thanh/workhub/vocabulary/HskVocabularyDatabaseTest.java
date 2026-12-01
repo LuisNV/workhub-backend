@@ -34,6 +34,7 @@ class HskVocabularyDatabaseTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired HskDictionary dictionary;
     private String token;
 
     @BeforeEach
@@ -178,6 +179,17 @@ class HskVocabularyDatabaseTest {
         mvc.perform(get(LEVELS + "/1/words?size=101").header("Authorization", token))
             .andExpect(status().isBadRequest());
         mvc.perform(get(LEVELS + "/10/words/1").header("Authorization", token)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void looksUpDictionaryFormsAndPrefersTheLowestLevel() {
+        var found = dictionary.find(java.util.List.of("图书馆", "你好", "没", "没有", "有点儿", "有一点儿", "会", "电脑游戏"));
+        org.assertj.core.api.Assertions.assertThat(found.keySet())
+                .containsExactlyInAnyOrder("图书馆", "你好", "没", "没有", "有点儿", "有一点儿", "会");
+        org.assertj.core.api.Assertions.assertThat(found.get("图书馆").level()).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(found.get("没").hanzi()).isEqualTo("没（有）");
+        org.assertj.core.api.Assertions.assertThat(found.get("会").level()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(dictionary.find(java.util.List.of())).isEmpty();
     }
 
     @Test
