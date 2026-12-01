@@ -85,7 +85,7 @@ class YoutubeMedia {
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .redirectOutput(output == null ? ProcessBuilder.Redirect.DISCARD
                             : ProcessBuilder.Redirect.to(output.toFile()));
-            builder.environment().remove("OPENAI_API_KEY");
+            builder.environment().remove("GEMINI_API_KEY");
             process = builder.start();
         } catch (IOException e) {
             throw new ApiException(TRANSCRIPT_UNAVAILABLE, "Máy chủ chưa chạy được trình tải phụ đề và audio");

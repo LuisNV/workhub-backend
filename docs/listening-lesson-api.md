@@ -125,7 +125,7 @@ Endpoint hiện có nhận body sau:
 
 Khi biên tập viên chọn cue, CMS tự trừ `clip_start` để đổi sang mốc lưu bài. Ví dụ cue bắt đầu ở giây 262, đoạn bắt đầu ở giây 260, câu được lưu với `start: 2`. Việc tạo transcript không tự lưu bài.
 
-Gửi `translate: true` để yêu cầu **Dịch sang tiếng Việt**. Mỗi cue trả thêm `vi`. Dịch theo nhóm câu liền nhau để giữ ngữ cảnh, rồi ghép kết quả theo thứ tự từng cue. Dùng `OPENAI_API_KEY` trên backend và có thể đặt `TRANSCRIPT_TRANSLATION_MODEL` (mặc định `gpt-4.1-mini`). Yêu cầu dịch có thể phát sinh phí OpenAI. Nếu thiếu key, yêu cầu vượt giới hạn dịch tự động (300 câu, 1.000 ký tự mỗi câu), hết thời gian hoặc provider lỗi, API vẫn trả transcript với `vi` rỗng. CMS hiện đọc pinyin từ transcript. Để nhận bản dịch tự động, cần bổ sung `vi` vào schema cue, mapper và hàm nhập câu. DTO lưu bài đã có `sentences[].vi`.
+Gửi `translate: true` để yêu cầu **Dịch sang tiếng Việt**. Mỗi cue trả thêm `vi`. Dịch theo nhóm câu liền nhau để giữ ngữ cảnh, rồi ghép kết quả theo thứ tự từng cue. Dùng `GEMINI_API_KEY` trên backend và có thể đặt `TRANSCRIPT_TRANSLATION_MODEL` (mặc định `gemini-2.5-flash`). Yêu cầu dịch có thể phát sinh phí Gemini. Nếu thiếu key, yêu cầu vượt giới hạn dịch tự động (300 câu, 1.000 ký tự mỗi câu), hết thời gian hoặc provider lỗi, API vẫn trả transcript với `vi` rỗng. CMS hiện đọc pinyin từ transcript. Để nhận bản dịch tự động, cần bổ sung `vi` vào schema cue, mapper và hàm nhập câu. DTO lưu bài đã có `sentences[].vi`.
 
 ## 3. API cho app học
 

@@ -58,13 +58,29 @@ class TranscriptServiceTest {
         when(translator.translate(eq(List.of(original)), anyLong())).thenReturn(List.of(original.withVietnamese("Chào bạn.")));
         assertThat(service.transcript(new Request(VIDEO, "zh", 260.0, 335.0, true)).cues())
                 .containsExactly(original.withVietnamese("Chào bạn."));
-        assertThat(new TranscriptTranslator(json, "", "gpt-4.1-mini").translate(List.of(original), Long.MAX_VALUE))
+        assertThat(new TranscriptTranslator(json, new GeminiClient(json, ""), "gemini-2.5-flash").translate(List.of(original), Long.MAX_VALUE))
                 .containsExactly(original.withVietnamese(""));
         assertThat(TranscriptTranslator.parseTranslations(
                 json.readTree("{\"translations\":[\"Chào bạn.\",\"Mười lăm tệ.\"]}"), 2))
                 .containsExactly("Chào bạn.", "Mười lăm tệ.");
         assertThatThrownBy(() -> TranscriptTranslator.parseTranslations(json.readTree("{\"translations\":[]}"), 2))
                 .isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
+    void decodesGeminiStructuredOutputAndRejectsIncompleteGeneration() throws Exception {
+        var response = json.createObjectNode();
+        var candidate = response.putArray("candidates").addObject().put("finishReason", "STOP");
+        var parts = candidate.putObject("content").putArray("parts");
+        parts.addObject().put("thought", true).put("text", "internal");
+        var expected = json.createObjectNode();
+        expected.putArray("translations").add("Chào bạn.");
+        parts.addObject().put("text", expected.toString());
+        var structured = GeminiClient.generatedJson(json, response);
+        assertThat(TranscriptTranslator.parseTranslations(structured, 1)).containsExactly("Chào bạn.");
+        assertThatThrownBy(() -> GeminiClient.generatedJson(json, json.readTree("""
+                {"candidates":[{"finishReason":"MAX_TOKENS"}]}
+                """))).isInstanceOf(java.io.IOException.class);
     }
 
     @Test

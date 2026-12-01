@@ -174,7 +174,8 @@ Gửi `videoId`, `language: "zh"` và hai mốc `start` / `end` theo giây trên
 
 - Cài [yt-dlp](https://github.com/yt-dlp/yt-dlp) và FFmpeg trên máy chủ. Để chạy extractor YouTube, cài thêm runtime JavaScript và các thành phần EJS theo hướng dẫn cài đặt của yt-dlp. Có thể đặt `TRANSCRIPT_YT_DLP` thành đường dẫn tuyệt đối tới executable.
 - Cho phép kết nối HTTPS đến YouTube và các máy chủ phân phối phụ đề/audio của YouTube.
-- Đặt `OPENAI_API_KEY` trong cấu hình bảo mật của máy chủ nếu cần nhận dạng. Khi không có phụ đề tiếng Trung phù hợp, backend cắt đoạn audio được yêu cầu và gửi đoạn đó đến API OpenAI. Môi trường chạy cần truy cập `api.openai.com`.
+- Đặt `GEMINI_API_KEY` trong cấu hình bảo mật của máy chủ nếu cần nhận dạng. Khi không có phụ đề tiếng Trung phù hợp, backend cắt đoạn audio được yêu cầu và gửi đoạn đó đến API Gemini. Môi trường chạy cần truy cập `generativelanguage.googleapis.com`.
+- `TRANSCRIPT_SPEECH_MODEL` và `TRANSCRIPT_TRANSLATION_MODEL` mặc định là `gemini-2.5-flash`. Mốc của phần nhận dạng audio là ước lượng của mô hình.
 - `TRANSCRIPT_MAX_SPEECH_SECONDS` mặc định là 300. Đoạn vượt giới hạn nhận HTTP 413 khi cần nhận dạng. Cấu hình timeout của proxy và load balancer phù hợp với thời gian chờ 180 giây của CMS.
 
 Kết quả dùng envelope API chuẩn và trả `data.source` là `captions`, `auto_captions` hoặc `speech`.
