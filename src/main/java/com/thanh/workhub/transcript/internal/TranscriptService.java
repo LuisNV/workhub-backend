@@ -2,6 +2,7 @@ package com.thanh.workhub.transcript.internal;
 
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
+import com.thanh.workhub.platform.media.UploadedMedia;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ibm.icu.text.Transliterator;
 import com.thanh.workhub.platform.web.ApiException;

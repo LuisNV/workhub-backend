@@ -5,6 +5,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.ResourceHttpMessageConverter;
+import org.springframework.http.converter.ResourceRegionHttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -19,7 +21,9 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
         // StringHttpMessageConverter chỉ ghi được String; bọc object vào đó sẽ gây ClassCastException.
-        return !StringHttpMessageConverter.class.isAssignableFrom(converterType);
+        return !StringHttpMessageConverter.class.isAssignableFrom(converterType)
+                && !ResourceHttpMessageConverter.class.isAssignableFrom(converterType)
+                && !ResourceRegionHttpMessageConverter.class.isAssignableFrom(converterType);
     }
 
     @Override
