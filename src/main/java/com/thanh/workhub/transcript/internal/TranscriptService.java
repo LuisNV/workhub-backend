@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.HtmlUtils;
 
 @Service
@@ -27,16 +28,19 @@ class TranscriptService {
 
     private final YoutubeMedia youtube;
     private final SpeechTranscriber speech;
+    private final UploadedMedia uploadedMedia;
     private final TranscriptTranslator translator;
     private final TranscriptVocabulary vocabulary;
     private final int maxSpeechSeconds;
     private final Semaphore capacity = new Semaphore(2);
 
-    TranscriptService(YoutubeMedia youtube, SpeechTranscriber speech, TranscriptTranslator translator,
-                      TranscriptVocabulary vocabulary, @Value("${app.transcript.max-speech-seconds:300}") int maxSpeechSeconds) {
+    TranscriptService(YoutubeMedia youtube, SpeechTranscriber speech, TranscriptTranslator translator, UploadedMedia uploadedMedia,
+                      TranscriptVocabulary vocabulary,
+                      @Value("${app.transcript.max-speech-seconds:300}") int maxSpeechSeconds) {
         this.youtube = youtube;
         this.speech = speech;
         this.translator = translator;
+        this.uploadedMedia = uploadedMedia;
         this.vocabulary = vocabulary;
         if (maxSpeechSeconds < 1 || maxSpeechSeconds > 600) {
             throw new IllegalArgumentException("Transcript speech limit must be between 1 and 600 seconds");
@@ -52,16 +56,42 @@ class TranscriptService {
                 || (request.end() != null && (!Double.isFinite(end) || end <= start))) {
             throw new ApiException(BAD_REQUEST, "start và end phải cùng để trống hoặc thỏa mãn 0 ≤ start < end");
         }
+        return run(request.translate(), deadline -> resolve(request.videoId(), start, end, deadline));
+    }
+
+    Result transcript(MultipartFile upload, boolean translate) {
+        String extension = UploadedMedia.extension(upload);
+        return run(translate, deadline -> {
+            try (var workspace = new YoutubeMedia.Workspace(Files.createTempDirectory("workhub-upload-"))) {
+                Path file = workspace.path().resolve("media." + extension);
+                upload.transferTo(file);
+                double duration = uploadedMedia.duration(file, extension);
+                if (duration > maxSpeechSeconds) throw new ApiException(TRANSCRIPT_TOO_LONG);
+                speech.requireConfigured();
+                return recognized(file, 0, duration, deadline);
+            } catch (IOException e) {
+                throw new ApiException(TRANSCRIPT_UNAVAILABLE);
+            }
+        });
+    }
+
+    private Result run(boolean translate, java.util.function.LongFunction<Result> resolve) {
         if (!capacity.tryAcquire()) throw new ApiException(TRANSCRIPT_UNAVAILABLE);
         try {
             long deadline = System.nanoTime() + Duration.ofSeconds(165).toNanos();
-            Result result = resolve(request.videoId(), start, end, deadline);
-            return request.translate()
+            Result result = resolve.apply(deadline);
+            return translate
                     ? vocabulary.annotate(result, translator.translate(result.cues(), deadline), deadline)
                     : result;
         } finally {
             capacity.release();
         }
+    }
+
+    private Result recognized(Path file, double from, double to, long deadline) {
+        List<Cue> cues = speech.transcribe(file, from, to, deadline);
+        if (cues.isEmpty()) throw new ApiException(TRANSCRIPT_NOT_FOUND);
+        return new Result("speech", "zh", cues);
     }
 
     private Result resolve(String videoId, double start, double end, long deadline) {
@@ -85,9 +115,7 @@ class TranscriptService {
             if (finish - start > maxSpeechSeconds) throw new ApiException(TRANSCRIPT_TOO_LONG);
             speech.requireConfigured();
             Path audio = youtube.audio(workspace.path(), videoId, start, finish, deadline);
-            List<Cue> cues = speech.transcribe(audio, start, finish, deadline);
-            if (cues.isEmpty()) throw new ApiException(TRANSCRIPT_NOT_FOUND);
-            return new Result("speech", "zh", cues);
+            return recognized(audio, start, finish, deadline);
         } catch (IOException e) {
             throw new ApiException(TRANSCRIPT_UNAVAILABLE);
         }

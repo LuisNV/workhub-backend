@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -41,6 +42,17 @@ class ListeningLessonDatabaseTest {
     void setUp() {
         jdbc.update("DELETE FROM listening_lessons");
         jdbc.update("INSERT INTO cms_user_roles(user_id, role) VALUES (1, 'EDITOR') ON CONFLICT DO NOTHING");
+    }
+
+    @Test
+    void acceptsMultipartOnAdminTranscriptRouteAndEnforcesAuthorization() throws Exception {
+        String endpoint = "/api/v1/admin/audio/transcripts";
+        var file = new MockMultipartFile("file", "bad.wav", "audio/wav", new byte[]{1});
+        mvc.perform(multipart(endpoint).file(file)).andExpect(status().isUnauthorized());
+        mvc.perform(multipart(endpoint).file(file).with(jwt().jwt(j -> j.subject("9999"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(endpoint).file(file).with(editor())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
     }
 
     @Test

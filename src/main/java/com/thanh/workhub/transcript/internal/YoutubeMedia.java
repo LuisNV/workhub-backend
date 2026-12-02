@@ -51,7 +51,7 @@ class YoutubeMedia {
                 "--postprocessor-args", "ExtractAudio+ffmpeg_o:-ac 1 -ar 16000",
                 "-o", "speech.%(ext)s");
         Path audio = directory.resolve("speech.mp3");
-        if (!Files.isRegularFile(audio) || Files.size(audio) == 0 || Files.size(audio) > 24L * 1024 * 1024) {
+        if (!Files.isRegularFile(audio) || Files.size(audio) == 0 || Files.size(audio) > SpeechTranscriber.MAX_MEDIA_BYTES) {
             throw new ApiException(TRANSCRIPT_PROVIDER_FAILED);
         }
         return audio;
@@ -86,6 +86,7 @@ class YoutubeMedia {
                     .redirectOutput(output == null ? ProcessBuilder.Redirect.DISCARD
                             : ProcessBuilder.Redirect.to(output.toFile()));
             builder.environment().remove("GEMINI_API_KEY");
+            builder.environment().remove("GROQ_API_KEY");
             process = builder.start();
         } catch (IOException e) {
             throw new ApiException(TRANSCRIPT_UNAVAILABLE, "Máy chủ chưa chạy được trình tải phụ đề và audio");

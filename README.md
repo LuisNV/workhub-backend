@@ -174,11 +174,25 @@ Gửi `videoId`, `language: "zh"` và hai mốc `start` / `end` theo giây trên
 
 - Cài [yt-dlp](https://github.com/yt-dlp/yt-dlp) và FFmpeg trên máy chủ. Để chạy extractor YouTube, cài thêm runtime JavaScript và các thành phần EJS theo hướng dẫn cài đặt của yt-dlp. Có thể đặt `TRANSCRIPT_YT_DLP` thành đường dẫn tuyệt đối tới executable.
 - Cho phép kết nối HTTPS đến YouTube và các máy chủ phân phối phụ đề/audio của YouTube.
-- Đặt `GEMINI_API_KEY` trong cấu hình bảo mật của máy chủ nếu cần nhận dạng. Khi không có phụ đề tiếng Trung phù hợp, backend cắt đoạn audio được yêu cầu và gửi đoạn đó đến API Gemini. Môi trường chạy cần truy cập `generativelanguage.googleapis.com`.
-- `TRANSCRIPT_SPEECH_MODEL` và `TRANSCRIPT_TRANSLATION_MODEL` mặc định là `gemini-2.5-flash`. Mốc của phần nhận dạng audio là ước lượng của mô hình.
+- Đặt `GROQ_API_KEY` để nhận dạng. Nếu thiếu phụ đề tiếng Trung phù hợp, backend cắt đoạn audio rồi gọi `api.groq.com`. Đặt `GEMINI_API_KEY` để dịch khi yêu cầu có `translate: true`.
+- `TRANSCRIPT_SPEECH_MODEL` mặc định là `whisper-large-v3`. `TRANSCRIPT_TRANSLATION_MODEL` mặc định là `gemini-3.8-flash`.
 - `TRANSCRIPT_MAX_SPEECH_SECONDS` mặc định là 300. Đoạn vượt giới hạn nhận HTTP 413 khi cần nhận dạng. Cấu hình timeout của proxy và load balancer phù hợp với thời gian chờ 180 giây của CMS.
 
 Kết quả dùng envelope API chuẩn và trả `data.source` là `captions`, `auto_captions` hoặc `speech`.
 Mỗi phần tử trong `data.cues` có dạng `{"start":262.5,"end":266.5,"text":"你好","pinyin":"nǐ hǎo"}`.
 Backend tạo pinyin có dấu thanh từ chữ Hán bằng ICU. Biên tập viên có thể cần sửa cách đọc của các chữ đa âm.
 HTTP 404 nghĩa là các nguồn khả dụng không có câu. Lỗi kết nối nhà cung cấp nhận HTTP 502. Máy chủ thiếu cấu hình hoặc đang đầy tải nhận HTTP 503.
+
+
+### Tạo transcript từ tệp
+
+Endpoint `POST /api/v1/admin/audio/transcripts` nhận multipart với trường `file` và cờ `translate` tùy chọn.
+
+```bash
+curl -sS --max-time 180 http://localhost:8081/api/v1/admin/audio/transcripts \
+  -H "Authorization: Bearer $CMS_TOKEN" \
+  -F "file=@lesson.m4a" \
+  -F "translate=true"
+```
+
+Hỗ trợ M4A, MP3 và MP4 có track âm thanh, tối đa 24 MB và mặc định 300 giây. Cần `ffprobe` trong PATH hoặc đặt `TRANSCRIPT_FFPROBE`. Groq nhận tệp để nhận dạng. API trả `source: "speech"` và mốc câu tính từ đầu tệp, kèm pinyin và bản dịch nếu yêu cầu. Tệp chỉ được dùng tạm để tạo transcript. Xem [hợp đồng API bài nghe](docs/listening-lesson-api.md).

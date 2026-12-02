@@ -12,6 +12,7 @@ Base URL là `/api/v1`. Các route `/admin/**` dùng Bearer token Workhub và qu
 | `GET /admin/lessons/{id}` | Mở bài để chỉnh sửa | HTTP 200, bài đầy đủ gồm các câu |
 | `POST /admin/lessons` | Lưu nháp hoặc đăng bài mới | HTTP 201, bài đầy đủ với ID và revision do máy chủ cấp |
 | `PUT /admin/lessons/{id}` | Lưu chỉnh sửa hoặc đăng nháp đang mở | HTTP 200, bài đầy đủ với revision mới |
+| `POST /admin/audio/transcripts` | Tạo transcript từ file M4A, MP3 hoặc MP4 | HTTP 200, cue tính từ đầu tệp |
 | `POST /admin/youtube/transcripts` | Tạo transcript từ video hoặc đoạn YouTube | HTTP 200, danh sách cue để biên tập viên xem và chọn |
 
 Với `PUT`, gửi toàn bộ dữ liệu soạn bài cùng `revision` từ lần đọc hoặc lưu gần nhất. Ghi thông tin bài, trạng thái và danh sách câu trong cùng giao dịch. Hai lần lưu cùng revision chỉ có một lần thành công. Lần còn lại nhận HTTP 409 và cần tải lại trước khi lưu tiếp. Cùng một thao tác lưu có thể chuyển `draft` thành `live`. Với bài đang `live`, hành động lưu hiện tại trên CMS giữ trạng thái `live`.
@@ -111,7 +112,7 @@ Ví dụ body của `POST /admin/lessons` để tạo một bài sẵn sàng xu�
 | `sentences[].start`, `sentences[].end` | Giây tính từ đầu đoạn bài nghe. Khi đăng, mỗi câu phải đủ mốc, thỏa `0 ≤ start < end ≤ clip_end - clip_start`, theo thứ tự và không chồng nhau. |
 | `sentences[].text`, `pinyin`, `vi` | `text` là chữ Hán của câu. CMS bỏ dòng trống khi lưu. Pinyin và bản dịch là nội dung biên tập được, có thể để chuỗi rỗng. |
 
-Màn tải tệp đang được khóa bằng feature flag. Nguồn `file` được chấp nhận ở trạng thái nháp. API tải tệp chưa cần cho luồng YouTube. Thao tác nhập phụ đề, dán JSON, xuất JSON và xem thử đoạn video dùng dữ liệu đang có trong trình duyệt.
+Màn tải tệp đang được khóa bằng feature flag. Nguồn `file` được chấp nhận ở trạng thái nháp. API tải tệp để lưu video bài nghe chưa được triển khai. API multipart transcript tạo cue từ tệp tạm để nhập vào bài. Thao tác nhập phụ đề, dán JSON, xuất JSON và xem thử đoạn video dùng dữ liệu đang có trong trình duyệt.
 
 ## 2. Transcript và dịch tự nhiên
 
@@ -125,7 +126,13 @@ Endpoint hiện có nhận body sau:
 
 Khi biên tập viên chọn cue, CMS tự trừ `clip_start` để đổi sang mốc lưu bài. Ví dụ cue bắt đầu ở giây 262, đoạn bắt đầu ở giây 260, câu được lưu với `start: 2`. Việc tạo transcript không tự lưu bài.
 
-Gửi `translate: true` để yêu cầu **Dịch sang tiếng Việt**. Mỗi cue trả thêm `vi`. Dịch theo nhóm câu liền nhau để giữ ngữ cảnh, rồi ghép kết quả theo thứ tự từng cue. Dùng `GEMINI_API_KEY` trên backend và có thể đặt `TRANSCRIPT_TRANSLATION_MODEL` (mặc định `gemini-2.5-flash`). Yêu cầu dịch có thể phát sinh phí Gemini. Nếu thiếu key, yêu cầu vượt giới hạn dịch tự động (300 câu, 1.000 ký tự mỗi câu), hết thời gian hoặc provider lỗi, API vẫn trả transcript với `vi` rỗng. CMS hiện đọc pinyin từ transcript. Để nhận bản dịch tự động, cần bổ sung `vi` vào schema cue, mapper và hàm nhập câu. DTO lưu bài đã có `sentences[].vi`.
+Gửi `translate: true` để yêu cầu **Dịch sang tiếng Việt**. Mỗi cue trả thêm `vi`. Dịch theo nhóm câu liền nhau để giữ ngữ cảnh, rồi ghép kết quả theo thứ tự từng cue. Dùng `GEMINI_API_KEY` trên backend và có thể đặt `TRANSCRIPT_TRANSLATION_MODEL` (mặc định `gemini-3.8-flash`). Yêu cầu dịch có thể phát sinh phí Gemini. Nếu thiếu key, yêu cầu vượt giới hạn dịch tự động (300 câu, 1.000 ký tự mỗi câu), hết thời gian hoặc provider lỗi, API vẫn trả transcript với `vi` rỗng. CMS hiện đọc pinyin từ transcript. Để nhận bản dịch tự động, cần bổ sung `vi` vào schema cue, mapper và hàm nhập câu. DTO lưu bài đã có `sentences[].vi`.
+
+### Tạo transcript từ tệp
+
+`POST /admin/audio/transcripts` dùng `multipart/form-data`. Truyền `file` và tùy chọn `translate=true`. Phần mở rộng M4A, MP3 hoặc MP4 không phân biệt chữ hoa và chữ thường. MP4 phải có track âm thanh. Giới hạn 24 MB và `TRANSCRIPT_MAX_SPEECH_SECONDS` (mặc định 300). Backend dùng `ffprobe` để kiểm tra tệp và Groq Whisper để nhận dạng tiếng Trung.
+
+Phản hồi có cùng cấu trúc với transcript YouTube, với `source: "speech"` và mốc tính từ đầu tệp. HTTP 400 cho tệp rỗng, sai định dạng hoặc thiếu track audio, 413 khi vượt kích thước hoặc thời lượng, 404 khi không tìm được lời thoại tiếng Trung. Backend xóa tệp tạm sau khi xử lý.
 
 ## 3. API cho app học
 

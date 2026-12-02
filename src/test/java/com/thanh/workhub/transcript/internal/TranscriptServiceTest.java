@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 
 class TranscriptServiceTest {
     private static final String VIDEO = "q8Tz3mLr0Vk";
@@ -28,7 +29,47 @@ class TranscriptServiceTest {
     private final TranscriptVocabulary vocabulary = new TranscriptVocabulary(words -> Map.of(
             "你好", new HskDictionary.Entry(1, 147, "你好", "nǐhǎo", "xin chào")),
             new WordExplainer(json, new GeminiClient(json, ""), "gemini-2.5-flash"));
-    private final TranscriptService service = new TranscriptService(youtube, speech, translator, vocabulary, 300);
+    private final UploadedMedia uploadedMedia = mock(UploadedMedia.class);
+    private final TranscriptService service = new TranscriptService(youtube, speech, translator, uploadedMedia, vocabulary, 300);
+
+    @Test
+    void acceptsAllUploadExtensionsKeepsFileRelativeTimesAndCleansTemporaryFiles() throws Exception {
+        when(uploadedMedia.duration(any(), anyString())).thenReturn(11.2);
+        var cue = new Cue(2, 5.6, "你好", "nǐ hǎo");
+        when(speech.transcribe(any(), eq(0.0), eq(11.2), anyLong())).thenAnswer(call -> {
+            Path file = call.getArgument(0);
+            assertThat(file).exists().hasBinaryContent(new byte[]{1});
+            return List.of(cue);
+        });
+        when(translator.translate(eq(List.of(cue)), anyLong())).thenReturn(List.of(new Translation("Chào bạn.", List.of("你好"))));
+        for (String extension : List.of("M4A", "mp3", "mp4")) {
+            var upload = new MockMultipartFile("file", "lesson." + extension, null, new byte[]{1});
+            var response = service.transcript(upload, true);
+            assertThat(response.source()).isEqualTo("speech");
+            assertThat(response.cues()).singleElement().satisfies(item -> {
+                assertThat(item.start()).isEqualTo(cue.start());
+                assertThat(item.end()).isEqualTo(cue.end());
+                assertThat(item.pinyin()).isEqualTo(cue.pinyin());
+                assertThat(item.vi()).isEqualTo("Chào bạn.");
+                assertThat(item.words()).extracting(Word::text).containsExactly("你好");
+            });
+        }
+        var files = org.mockito.ArgumentCaptor.forClass(Path.class);
+        verify(speech, times(3)).transcribe(files.capture(), eq(0.0), eq(11.2), anyLong());
+        assertThat(files.getAllValues()).allSatisfy(file -> assertThat(file.getParent()).doesNotExist());
+    }
+
+    @Test
+    void rejectsInvalidUploadAndDurationBeforeCallingGroq() throws Exception {
+        var invalid = new MockMultipartFile("file", "lesson.wav", null, new byte[]{1});
+        assertThatThrownBy(() -> service.transcript(invalid, false))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(400));
+        when(uploadedMedia.duration(any(), eq("mp4"))).thenReturn(301.0);
+        var longVideo = new MockMultipartFile("file", "lesson.mp4", null, new byte[]{1});
+        assertThatThrownBy(() -> service.transcript(longVideo, false))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(413));
+        verifyNoInteractions(speech);
+    }
 
     @Test
     void prefersManualCaptionsAndKeepsOriginalFractionalTimes() throws Exception {

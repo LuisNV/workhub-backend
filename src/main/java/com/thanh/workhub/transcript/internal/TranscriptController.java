@@ -5,13 +5,16 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-@RequestMapping("/api/v1/admin/youtube")
+@RequestMapping("/api/v1/admin")
 class TranscriptController {
     private final TranscriptService service;
 
@@ -19,9 +22,15 @@ class TranscriptController {
         this.service = service;
     }
 
-    @PostMapping("/transcripts")
+    @PostMapping("/youtube/transcripts")
     Result transcript(@Valid @RequestBody Request request) {
         return service.transcript(request);
+    }
+
+    @PostMapping(value = "/audio/transcripts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Result audioTranscript(@RequestParam("file") MultipartFile file,
+                           @RequestParam(defaultValue = "false") boolean translate) {
+        return service.transcript(file, translate);
     }
 
     record Request(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{11}") String videoId,
