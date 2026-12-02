@@ -8,14 +8,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.HtmlUtils;
 
 @Component
 class TranscriptTranslator {
+    private static final Logger log = LoggerFactory.getLogger(TranscriptTranslator.class);
     private static final int BATCH_SIZE = 20;
     private static final int MAX_CUES = 300;
     private static final int MAX_TEXT_LENGTH = 1000;
@@ -67,9 +70,11 @@ class TranscriptTranslator {
                 translated.addAll(requestTranslations(texts, deadline));
             }
             return translated;
+        } catch (RestClientResponseException e) {
+            log.warn("Transcript translation failed for Gemini model {} (HTTP {})", model, e.getStatusCode().value());
+            return withoutTranslations(cues);
         } catch (IOException | RestClientException e) {
-            LoggerFactory.getLogger(TranscriptTranslator.class).warn("Transcript translation failed ({})",
-                    e.getClass().getSimpleName());
+            log.warn("Transcript translation failed for Gemini model {} ({})", model, e.getClass().getSimpleName());
             return withoutTranslations(cues);
         }
     }

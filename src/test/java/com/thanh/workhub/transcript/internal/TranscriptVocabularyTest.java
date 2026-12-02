@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thanh.workhub.transcript.internal.TranscriptController.Component;
@@ -58,6 +59,20 @@ class TranscriptVocabularyTest {
         assertThat(result.cues().get(0).words().get(3).hsk().level()).isEqualTo(3);
         assertThat(result.vocabulary()).containsExactly(
                 new VocabularyItem("在", "zài", 2, null, null, null, null, null, null));
+    }
+
+    @Test
+    void skipsGeminiWordExplanationWhenTranslationFailedButKeepsLocalVocabulary() {
+        var cue = new Cue(0, 2.0, "我喜欢在图书馆看书。", "");
+        var result = vocabulary.annotate(new Result("speech", "zh", List.of(cue)),
+                List.of(Translation.NONE), Long.MAX_VALUE);
+        verifyNoInteractions(explainer);
+        assertThat(result.cues()).singleElement().satisfies(annotated -> {
+            assertThat(annotated.vi()).isEmpty();
+            assertThat(annotated.words()).extracting(Word::text).containsExactly("我", "喜欢", "在", "图书馆", "看书");
+            assertThat(annotated.words().getFirst().hsk().meaningVi()).isEqualTo("tôi");
+        });
+        assertThat(result.vocabulary()).extracting(VocabularyItem::hanzi).containsExactly("在");
     }
 
     @Test
