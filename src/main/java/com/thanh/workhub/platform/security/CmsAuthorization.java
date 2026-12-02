@@ -1,5 +1,6 @@
 package com.thanh.workhub.platform.security;
 
+import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -28,10 +29,14 @@ public class CmsAuthorization implements AuthorizationManager<RequestAuthorizati
         } catch (NumberFormatException e) {
             return new AuthorizationDecision(false);
         }
-        Boolean allowed = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM cms_user_roles
-                    WHERE user_id = ? AND role IN ('ADMIN', 'EDITOR'))
-                """, Boolean.class, userId);
-        return new AuthorizationDecision(Boolean.TRUE.equals(allowed));
+        return new AuthorizationDecision(!roles(userId).isEmpty());
+    }
+
+    public List<String> roles(long userId) {
+        return jdbc.queryForList("""
+                SELECT role FROM cms_user_roles
+                WHERE user_id = ? AND role IN ('ADMIN', 'EDITOR')
+                ORDER BY role
+                """, String.class, userId);
     }
 }

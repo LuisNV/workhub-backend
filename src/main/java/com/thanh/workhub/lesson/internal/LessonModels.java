@@ -50,7 +50,7 @@ final class LessonModels {
                   @JsonProperty("media_duration_seconds") Double mediaDurationSeconds,
                   @JsonUnwrapped Content content) {}
 
-    record Card(UUID id, String title, @JsonProperty("cover_text") String coverText, String topic,
+    record Card(UUID id, long revision, String title, @JsonProperty("cover_text") String coverText, String topic,
                 @JsonProperty("hsk_level") int hskLevel, @JsonProperty("cover_gradient") int coverGradient,
                 String duration, @JsonProperty("listen_count") String listenCount, String status,
                 @JsonProperty("video_source") String videoSource,

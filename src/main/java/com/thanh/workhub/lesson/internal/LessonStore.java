@@ -20,7 +20,7 @@ class LessonStore {
             FROM listening_lessons
             """;
     private static final String FILTER = """
-            WHERE (NOT :liveOnly OR content->>'status' = 'live')
+            WHERE deleted_at IS NULL AND (NOT :liveOnly OR content->>'status' = 'live')
               AND (:status = '' OR content->>'status' = :status)
               AND (:topic = '' OR content->>'topic' = :topic)
               AND (:hsk = 0 OR (content->>'hsk_level')::int = :hsk)
@@ -54,7 +54,7 @@ class LessonStore {
     }
 
     Optional<Row> find(UUID id, boolean liveOnly) {
-        return jdbc.query(SELECT + "WHERE id = :id AND (NOT :liveOnly OR content->>'status' = 'live')",
+        return jdbc.query(SELECT + "WHERE id = :id AND deleted_at IS NULL AND (NOT :liveOnly OR content->>'status' = 'live')",
                 new MapSqlParameterSource("id", id).addValue("liveOnly", liveOnly), rows).stream().findFirst();
     }
 
@@ -69,10 +69,28 @@ class LessonStore {
         return jdbc.query("""
                 UPDATE listening_lessons
                 SET content = CAST(:content AS jsonb), revision = revision + 1, updated_at = clock_timestamp()
-                WHERE id = :id AND revision = :revision
+                WHERE id = :id AND deleted_at IS NULL AND revision = :revision
                 RETURNING id, revision, content, listen_count, NULL::double precision AS media_duration
                 """, new MapSqlParameterSource("id", id)
                 .addValue("revision", content.revision()).addValue("content", encode(content)), rows).stream().findFirst();
+    }
+
+    Optional<DeletionState> lockForDeletion(UUID id) {
+        return jdbc.query("""
+                SELECT revision, content->>'status' AS status, deleted_at IS NOT NULL AS deleted
+                FROM listening_lessons WHERE id = :id FOR UPDATE
+                """, new MapSqlParameterSource("id", id),
+                (rs, index) -> new DeletionState(rs.getLong("revision"), rs.getString("status"), rs.getBoolean("deleted")))
+                .stream().findFirst();
+    }
+
+    void setDeleted(UUID id, boolean deleted) {
+        jdbc.update("""
+                UPDATE listening_lessons
+                SET deleted_at = CASE WHEN :deleted THEN clock_timestamp() ELSE NULL END,
+                    revision = revision + 1, updated_at = clock_timestamp()
+                WHERE id = :id
+                """, new MapSqlParameterSource("id", id).addValue("deleted", deleted));
     }
 
     void saveMedia(UUID id, LessonMedia.Stored media) {
@@ -93,7 +111,7 @@ class LessonStore {
         return jdbc.query("""
                 SELECT mime_type, duration_seconds, data
                 FROM listening_lesson_media JOIN listening_lessons ON lesson_id = id
-                WHERE lesson_id = :id AND (NOT :liveOnly OR content->>'status' = 'live')
+                WHERE lesson_id = :id AND deleted_at IS NULL AND (NOT :liveOnly OR content->>'status' = 'live')
                 """, new MapSqlParameterSource("id", id).addValue("liveOnly", liveOnly),
                 (rs, index) -> new LessonMedia.Stored(rs.getString("mime_type"),
                         rs.getDouble("duration_seconds"), rs.getBytes("data"))).stream().findFirst();
@@ -114,6 +132,8 @@ class LessonStore {
             throw new IllegalStateException("Cannot serialize listening lesson", e);
         }
     }
+
+    record DeletionState(long revision, String status, boolean deleted) {}
 
     record Row(UUID id, long revision, long listenCount, Content content, Double mediaDuration) {}
 }

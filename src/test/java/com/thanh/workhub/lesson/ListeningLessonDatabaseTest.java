@@ -47,6 +47,7 @@ class ListeningLessonDatabaseTest {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM listening_lessons");
+        jdbc.update("DELETE FROM cms_user_roles WHERE user_id = 1 AND role = 'ADMIN'");
         jdbc.update("INSERT INTO cms_user_roles(user_id, role) VALUES (1, 'EDITOR') ON CONFLICT DO NOTHING");
     }
 
@@ -92,6 +93,57 @@ class ListeningLessonDatabaseTest {
         mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, ADMIN + "/" + id).file(stale).file(file).with(editor()))
                 .andExpect(status().isConflict());
         mvc.perform(get(media).with(jwt())).andExpect(content().bytes(audio));
+    }
+
+    @Test
+    void deletesDraftWithRevisionAndAllowsUndoOnlyForThatDeletion() throws Exception {
+        String id = create(payload("draft")).path("id").asText();
+        String endpoint = ADMIN + "/" + id;
+        mvc.perform(get(ADMIN).with(editor())).andExpect(jsonPath("$.data.items[0].revision").value(1));
+        mvc.perform(delete(endpoint).param("revision", "1")).andExpect(status().isUnauthorized());
+        mvc.perform(delete(endpoint).with(editor())).andExpect(status().isBadRequest());
+        mvc.perform(delete(endpoint).param("revision", "2").with(editor())).andExpect(status().isConflict());
+        mvc.perform(delete(endpoint).param("revision", "1").with(editor()))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(get(endpoint).with(editor())).andExpect(status().isNotFound());
+        mvc.perform(get(ADMIN).with(editor())).andExpect(jsonPath("$.data.totalItems").value(0));
+        mvc.perform(post(endpoint + "/restore").param("revision", "1").with(editor())).andExpect(status().isConflict());
+        mvc.perform(post(endpoint + "/restore").param("revision", "2").with(editor()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revision").value(3))
+                .andExpect(jsonPath("$.data.status").value("draft"));
+        mvc.perform(delete(endpoint).param("revision", "3").with(editor())).andExpect(status().isNoContent());
+        mvc.perform(post(endpoint + "/restore").param("revision", "2").with(editor())).andExpect(status().isConflict());
+    }
+
+    @Test
+    void requiresAdminForPublishedLessonsAndKeepsUploadedMediaOnUndo() throws Exception {
+        when(uploadedMedia.duration(any(), eq("mp3"))).thenReturn(12.75);
+        var payload = payload("live").put("video_source", "file").put("video_url", "");
+        payload.putNull("youtube");
+        byte[] audio = {1, 2, 3, 4};
+        var upload = mvc.perform(multipart(ADMIN)
+                        .file(new MockMultipartFile("lesson", "", "application/json", mapper.writeValueAsBytes(payload)))
+                        .file(new MockMultipartFile("file", "lesson.mp3", "audio/mpeg", audio)).with(editor()))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String id = mapper.readTree(upload.getContentAsByteArray()).path("data").path("id").asText();
+        String endpoint = ADMIN + "/" + id;
+        String player = PLAYER + "/" + id;
+        mvc.perform(delete(endpoint).param("revision", "1").with(editor())).andExpect(status().isForbidden());
+        jdbc.update("INSERT INTO cms_user_roles(user_id, role) VALUES (1, 'ADMIN')");
+        mvc.perform(get("/api/v1/auth/me").with(editor()))
+                .andExpect(jsonPath("$.data.roles[0]").value("ADMIN"));
+        mvc.perform(delete(endpoint).param("revision", "1").with(editor())).andExpect(status().isNoContent());
+        mvc.perform(get(player).with(jwt())).andExpect(status().isNotFound());
+        mvc.perform(get(player + "/media").with(jwt())).andExpect(status().isNotFound());
+        mvc.perform(get(endpoint + "/media").with(editor())).andExpect(status().isNotFound());
+        mvc.perform(get(PLAYER).with(jwt())).andExpect(jsonPath("$.data.totalItems").value(0));
+        jdbc.update("DELETE FROM cms_user_roles WHERE user_id = 1 AND role = 'ADMIN'");
+        mvc.perform(post(endpoint + "/restore").param("revision", "2").with(editor()))
+                .andExpect(status().isForbidden());
+        jdbc.update("INSERT INTO cms_user_roles(user_id, role) VALUES (1, 'ADMIN')");
+        mvc.perform(post(endpoint + "/restore").param("revision", "2").with(editor()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("live"));
+        mvc.perform(get(player + "/media").with(jwt())).andExpect(content().bytes(audio));
     }
 
     @Test

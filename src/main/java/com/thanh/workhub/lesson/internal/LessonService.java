@@ -3,6 +3,7 @@ package com.thanh.workhub.lesson.internal;
 import static com.thanh.workhub.lesson.internal.LessonModels.*;
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
+import com.thanh.workhub.platform.security.CmsAuthorization;
 import com.thanh.workhub.platform.web.ApiException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -25,9 +26,11 @@ class LessonService {
     private static final Pattern VIDEO_PATH = Pattern.compile("^/(?:shorts|embed|live|v)/([^/]+)(?:/.*)?$");
     private static final double TIME_EPSILON = 1e-9;
     private final LessonStore store;
+    private final CmsAuthorization cmsAuthorization;
 
-    LessonService(LessonStore store) {
+    LessonService(LessonStore store, CmsAuthorization cmsAuthorization) {
         this.store = store;
+        this.cmsAuthorization = cmsAuthorization;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -76,6 +79,36 @@ class LessonService {
         if (media != null) store.saveMedia(id, media);
         else if (!sourceIsFile && current.mediaDuration() != null) store.removeMedia(id);
         return detail(row, duration);
+    }
+
+    @Transactional
+    public void delete(UUID id, long revision, long userId) {
+        if (revision < 1) throw bad("revision phải là số nguyên dương");
+        var row = store.lockForDeletion(id).filter(state -> !state.deleted())
+                .orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
+        requireAdminIfPublished(row, userId, "xóa");
+        if (row.revision() != revision) throw stale();
+        store.setDeleted(id, true);
+    }
+
+    @Transactional
+    public Detail restore(UUID id, Long revision, long userId) {
+        if (revision != null && revision < 1) throw bad("revision phải là số nguyên dương");
+        var row = store.lockForDeletion(id).orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
+        requireAdminIfPublished(row, userId, "khôi phục");
+        if (!row.deleted()) {
+            if (revision != null && revision + 1 == row.revision()) return get(id, false);
+            throw new ApiException(DATA_CONFLICT, "Bài nghe chưa bị xóa hoặc đã được khôi phục.");
+        }
+        if (revision != null && row.revision() != revision) throw stale();
+        store.setDeleted(id, false);
+        return get(id, false);
+    }
+
+    private void requireAdminIfPublished(LessonStore.DeletionState row, long userId, String action) {
+        if (row.status().equals("live") && !cmsAuthorization.roles(userId).contains("ADMIN")) {
+            throw new ApiException(FORBIDDEN, "Chỉ quản trị viên được " + action + " bài đã đăng.");
+        }
     }
 
     LessonMedia.Stored media(UUID id, boolean liveOnly) {
@@ -197,7 +230,7 @@ class LessonService {
 
     private static Card card(LessonStore.Row row) {
         var c = row.content();
-        return new Card(row.id(), c.title(), c.coverText(), c.topic(), c.hskLevel(), c.coverGradient(),
+        return new Card(row.id(), row.revision(), c.title(), c.coverText(), c.topic(), c.hskLevel(), c.coverGradient(),
                 duration(c, row.mediaDuration()), Long.toString(row.listenCount()), c.status(), c.videoSource(), c.sentences().size());
     }
 

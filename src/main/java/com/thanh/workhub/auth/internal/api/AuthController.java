@@ -1,5 +1,8 @@
 package com.thanh.workhub.auth.internal.api;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.thanh.workhub.platform.security.CmsAuthorization;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,11 +30,14 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshTokenService refreshTokenService;
     private final UserApi userApi;
+    private final CmsAuthorization cmsAuthorization;
 
-    public AuthController(AuthService authService, RefreshTokenService refreshTokenService, UserApi userApi) {
+    public AuthController(AuthService authService, RefreshTokenService refreshTokenService, UserApi userApi,
+                          CmsAuthorization cmsAuthorization) {
         this.authService = authService;
         this.refreshTokenService = refreshTokenService;
         this.userApi = userApi;
+        this.cmsAuthorization = cmsAuthorization;
     }
 
     // Đăng nhập không cần JWT
@@ -55,7 +61,10 @@ public class AuthController {
 
     // Hồ sơ của người dùng đang đăng nhập (đọc theo ID trong token, không theo email)
     @GetMapping("/me")
-    public UserProfileResponse me(@CurrentUserId Long userId) {
-        return userApi.getProfile(userId);
+    public SessionProfile me(@CurrentUserId Long userId) {
+        return new SessionProfile(userApi.getProfile(userId), cmsAuthorization.roles(userId));
     }
+
+    public record SessionProfile(@JsonUnwrapped UserProfileResponse profile, List<String> roles) {}
+
 }

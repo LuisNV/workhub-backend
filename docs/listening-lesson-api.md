@@ -127,6 +127,13 @@ curl -sS http://localhost:8081/api/v1/admin/lessons \
 
 Response lưu bài trả `media_duration_seconds` và `video_url` dạng `/api/v1/lessons/{id}/media`. CMS đọc tệp qua `GET /admin/lessons/{id}/media` với token có quyền CMS. App học đọc qua `GET /lessons/{id}/media` với token người học, chỉ khi bài đã đăng. Hai endpoint trả dữ liệu media và hỗ trợ HTTP Range. Migration `V28` lưu tệp trong PostgreSQL. Lưu bài không chạy lại transcript.
 
+### Xóa và hoàn tác
+
+- `DELETE /api/v1/admin/lessons/{id}?revision=1` trả HTTP 204. Bản nháp có thể xóa bằng quyền `ADMIN` hoặc `EDITOR`. Xóa bài đã đăng cần `ADMIN`. Revision cũ trả 409. Revision có trong phản hồi danh sách và chi tiết.
+- `POST /api/v1/admin/lessons/{id}/restore?revision=2` trả HTTP 200 với bài đầy đủ và revision mới. Tham số tùy chọn `revision` là revision sau khi xóa (revision gửi ở lệnh DELETE cộng 1). CMS dùng giá trị này để nút hoàn tác chỉ khôi phục đúng lần xóa vừa thực hiện. Khôi phục bài đã đăng cần `ADMIN`.
+
+Xóa ẩn bài và tệp khỏi CMS lẫn app học. Khôi phục trả bài về trạng thái trước khi xóa, giữ nguyên câu và tệp. CMS hiển thị nút hoàn tác trong 10 giây. `GET /api/v1/auth/me` trả thêm `roles` để CMS hiển thị đúng thao tác theo quyền.
+
 ## 2. Transcript và dịch tự nhiên
 
 Endpoint hiện có nhận body sau:

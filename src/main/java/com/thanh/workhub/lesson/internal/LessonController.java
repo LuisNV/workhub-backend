@@ -2,6 +2,7 @@ package com.thanh.workhub.lesson.internal;
 
 import static com.thanh.workhub.lesson.internal.LessonModels.*;
 
+import com.thanh.workhub.platform.security.CurrentUserId;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -60,6 +61,18 @@ class LessonController {
     Detail updateWithFile(@PathVariable UUID id, @Valid @RequestPart("lesson") Content request,
                           @RequestPart("file") MultipartFile file) {
         return lessons.update(id, request, lessonMedia.read(file));
+    }
+
+    @DeleteMapping("/admin/lessons/{id}")
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam long revision, @CurrentUserId Long userId) {
+        lessons.delete(id, revision, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/admin/lessons/{id}/restore")
+    Detail restore(@PathVariable UUID id, @RequestParam(required = false) Long revision,
+                   @CurrentUserId Long userId) {
+        return lessons.restore(id, revision, userId);
     }
 
     @GetMapping("/admin/lessons/{id}/media")
