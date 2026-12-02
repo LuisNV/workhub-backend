@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tingting-workhub
+    runtime: docker
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JWT_SECRET_BASE64
+        generateValue: true
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: CORS_ALLOWED_ORIGIN_PATTERNS
+        sync: false
+      - key: CLOUDINARY_ENABLED
+        value: "false"
+      - key: MAIL_ENABLED
+        value: "false"
