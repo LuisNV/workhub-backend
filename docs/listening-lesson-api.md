@@ -165,6 +165,43 @@ Hai route đọc là đủ để bài đã đăng xuất hiện trên app. Dùng
 
 App phát YouTube trong đoạn đã lưu. Nếu gọi trình phát bằng mốc video gốc, app cộng `clip_start` với mốc của câu. CMS hiện chưa có thao tác quản trị lượt nghe hoặc chấm bài, nên hai API đọc này chỉ phục vụ hiển thị và phát nội dung.
 
+### Đồng bộ tiến độ bài nghe
+
+Mobile dùng Bearer token của người học cho cả hai endpoint. Backend lấy ID người học từ token và lưu theo bộ khóa `user_id`, `lesson_id`, `lesson_revision`.
+
+```bash
+curl -fsS "$BASE_URL/lessons/$LESSON_ID/progress" \
+  -H "Authorization: Bearer $LEARNER_TOKEN"
+
+curl -fsS -X PUT "$BASE_URL/lessons/$LESSON_ID/progress" \
+  -H "Authorization: Bearer $LEARNER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"revision":2,"position_seconds":6.5,"completed_sentence_ids":["sentence-1"]}'
+```
+
+`BASE_URL` có hậu tố `/api/v1`. Lấy `revision` và ID câu từ chi tiết bài hiện tại. `position_seconds` tính từ đầu bài nghe, kể cả nguồn YouTube. Có thể gửi `completed_sentence_ids: []` nếu chỉ lưu vị trí. Server gộp các ID câu đã hoàn thành trong cùng phiên bản để tiến độ từ hai thiết bị không ghi đè nhau. Vị trí nghe lấy theo lần lưu được server chấp nhận gần nhất.
+
+Cả GET và PUT trả HTTP 200 với cấu trúc sau trong envelope Workhub:
+
+```json
+{
+  "code": 0,
+  "data": {
+    "lesson_id": "2d1b83c1-aed2-435c-bc3d-e4fa144dd9b0",
+    "revision": 2,
+    "position_seconds": 6.5,
+    "completed_sentence_ids": ["sentence-1"],
+    "sentence_count": 2,
+    "completed": false,
+    "updated_at": "2026-12-02T11:00:00Z"
+  }
+}
+```
+
+GET trả tiến độ của revision hiện tại. Nếu phiên bản đó chưa có tiến độ, GET trả vị trí `0`, danh sách câu rỗng và `updated_at: null`. Để chuyển dữ liệu cục bộ lên server, mobile có thể PUT tiến độ cũ sau khi xác nhận revision khớp, rồi dùng response làm trạng thái đã đồng bộ. Sau khi đổi máy, GET khi mở bài.
+
+PUT với revision cũ trả 409. Tải lại chi tiết bài và đọc tiến độ mới trước khi lưu tiếp. GET và PUT trả 404 cho bài nháp, đã xóa hoặc không tồn tại. PUT trả 400 nếu vị trí vượt thời lượng hoặc ID câu không thuộc phiên bản hiện tại.
+
 ## 4. Mã lỗi và thay đổi cần nối ở FE
 
 | HTTP | Cách dùng |

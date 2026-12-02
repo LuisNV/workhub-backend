@@ -133,7 +133,7 @@ class LessonService {
         }
         boolean live = content.status().equals("live");
         var video = content.youtube();
-        Double duration = content.videoSource().equals("file") ? fileDuration : clipDuration(video);
+        Double duration = durationSeconds(content, fileDuration);
         if (content.videoSource().equals("youtube")) {
             if (uploaded) throw bad("Chỉ gửi tệp với nguồn file");
             if (!content.videoUrl().isEmpty()) throw bad("video_url phải để trống với nguồn YouTube");
@@ -212,8 +212,12 @@ class LessonService {
         return video.clipEnd() - video.clipStart();
     }
 
+    static Double durationSeconds(Content content, Double mediaDuration) {
+        return content.videoSource().equals("file") ? mediaDuration : clipDuration(content.youtube());
+    }
+
     private static String duration(Content c, Double mediaDuration) {
-        Double length = c.videoSource().equals("file") ? mediaDuration : clipDuration(c.youtube());
+        Double length = durationSeconds(c, mediaDuration);
         if (length == null) return "";
         long seconds = (long) Math.floor(length + TIME_EPSILON);
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);

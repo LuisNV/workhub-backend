@@ -52,6 +52,65 @@ class ListeningLessonDatabaseTest {
     }
 
     @Test
+    void savesAndMergesProgressAcrossDevicesAndResetsOnNewRevision() throws Exception {
+        var lesson = payload("live");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) lesson.path("sentences"))
+                .addObject().put("id", "sentence-2").put("start", 7).put("end", 10)
+                .put("text", "十五块").put("pinyin", "shí wǔ kuài").put("vi", "Mười lăm tệ");
+        String id = create(lesson).path("id").asText();
+        String endpoint = PLAYER + "/" + id + "/progress";
+        mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
+        mvc.perform(get(endpoint).with(editor())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.position_seconds").value(0))
+                .andExpect(jsonPath("$.data.completed_sentence_ids").isEmpty());
+
+        var firstDevice = "{\"revision\":1,\"position_seconds\":6.5,\"completed_sentence_ids\":[\"sentence-1\"]}";
+        var secondDevice = "{\"revision\":1,\"position_seconds\":10,\"completed_sentence_ids\":[\"sentence-2\"]}";
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> saveProgress(endpoint, firstDevice).getResponse().getStatus());
+            var second = executor.submit(() -> saveProgress(endpoint, secondDevice).getResponse().getStatus());
+            assertThat(java.util.List.of(first.get(), second.get())).containsExactly(200, 200);
+        }
+        mvc.perform(get(endpoint).with(editor()))
+                .andExpect(jsonPath("$.data.completed_sentence_ids[0]").value("sentence-1"))
+                .andExpect(jsonPath("$.data.completed_sentence_ids[1]").value("sentence-2"))
+                .andExpect(jsonPath("$.data.completed").value(true))
+                .andExpect(jsonPath("$.data.updated_at").isNotEmpty());
+        mvc.perform(get(endpoint).with(jwt().jwt(j -> j.subject("9999"))))
+                .andExpect(jsonPath("$.data.completed_sentence_ids").isEmpty());
+
+        mvc.perform(put(ADMIN + "/" + id).with(editor()).contentType(MediaType.APPLICATION_JSON)
+                        .content(lesson.put("revision", 1).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revision").value(2));
+        assertThat(saveProgress(endpoint, firstDevice).getResponse().getStatus()).isEqualTo(409);
+        mvc.perform(get(endpoint).with(editor())).andExpect(jsonPath("$.data.revision").value(2))
+                .andExpect(jsonPath("$.data.completed").value(false))
+                .andExpect(jsonPath("$.data.completed_sentence_ids").isEmpty());
+    }
+
+    @Test
+    void rejectsProgressForUnpublishedLessonsInvalidTimesAndUnknownSentences() throws Exception {
+        String draft = create(payload("draft")).path("id").asText();
+        String draftProgress = PLAYER + "/" + draft + "/progress";
+        mvc.perform(get(draftProgress).with(editor())).andExpect(status().isNotFound());
+        String input = "{\"revision\":1,\"position_seconds\":%s,\"completed_sentence_ids\":[\"%s\"]}";
+        assertThat(saveProgress(draftProgress, input.formatted("2", "sentence-1")).getResponse().getStatus())
+                .isEqualTo(404);
+
+        String live = create(payload("live")).path("id").asText();
+        String liveProgress = PLAYER + "/" + live + "/progress";
+        assertThat(saveProgress(liveProgress, input.formatted("76", "sentence-1")).getResponse().getStatus())
+                .isEqualTo(400);
+        assertThat(saveProgress(liveProgress, input.formatted("2", "unknown")).getResponse().getStatus())
+                .isEqualTo(400);
+    }
+
+    private org.springframework.test.web.servlet.MvcResult saveProgress(String endpoint, String body) throws Exception {
+        return mvc.perform(put(endpoint).with(editor()).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andReturn();
+    }
+
+    @Test
     void acceptsMultipartOnAdminTranscriptRouteAndEnforcesAuthorization() throws Exception {
         String endpoint = "/api/v1/admin/audio/transcripts";
         var file = new MockMultipartFile("file", "bad.wav", "audio/wav", new byte[]{1});

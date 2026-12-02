@@ -19,10 +19,12 @@ import org.springframework.web.multipart.MultipartFile;
 class LessonController {
     private final LessonService lessons;
     private final LessonMedia lessonMedia;
+    private final LessonProgressService progress;
 
-    LessonController(LessonService lessons, LessonMedia lessonMedia) {
+    LessonController(LessonService lessons, LessonMedia lessonMedia, LessonProgressService progress) {
         this.lessons = lessons;
         this.lessonMedia = lessonMedia;
+        this.progress = progress;
     }
 
     @GetMapping("/admin/lessons")
@@ -100,5 +102,16 @@ class LessonController {
     @GetMapping("/lessons/{id}")
     Detail learnerGet(@PathVariable UUID id) {
         return lessons.get(id, true);
+    }
+
+    @GetMapping("/lessons/{id}/progress")
+    LessonProgressService.Result learnerProgress(@PathVariable UUID id, @CurrentUserId Long userId) {
+        return progress.get(userId, id);
+    }
+
+    @PutMapping("/lessons/{id}/progress")
+    LessonProgressService.Result saveLearnerProgress(@PathVariable UUID id, @CurrentUserId Long userId,
+                                                     @Valid @RequestBody LessonProgressService.Request request) {
+        return progress.save(userId, id, request);
     }
 }

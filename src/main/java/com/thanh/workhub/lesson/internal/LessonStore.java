@@ -58,6 +58,13 @@ class LessonStore {
                 new MapSqlParameterSource("id", id).addValue("liveOnly", liveOnly), rows).stream().findFirst();
     }
 
+    Optional<Row> lockPublished(UUID id) {
+        return jdbc.query(SELECT + """
+                WHERE id = :id AND deleted_at IS NULL AND content->>'status' = 'live'
+                FOR SHARE
+                """, new MapSqlParameterSource("id", id), rows).stream().findFirst();
+    }
+
     Row insert(UUID id, Content content) {
         return jdbc.queryForObject("""
                 INSERT INTO listening_lessons(id, revision, content) VALUES (:id, 1, CAST(:content AS jsonb))
