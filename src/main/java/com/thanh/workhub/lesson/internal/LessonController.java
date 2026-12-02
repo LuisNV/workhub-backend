@@ -5,16 +5,23 @@ import static com.thanh.workhub.lesson.internal.LessonModels.*;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1")
 class LessonController {
     private final LessonService lessons;
+    private final LessonMedia lessonMedia;
 
-    LessonController(LessonService lessons) {
+    LessonController(LessonService lessons, LessonMedia lessonMedia) {
         this.lessons = lessons;
+        this.lessonMedia = lessonMedia;
     }
 
     @GetMapping("/admin/lessons")
@@ -29,15 +36,46 @@ class LessonController {
         return lessons.get(id, false);
     }
 
-    @PostMapping("/admin/lessons")
+    @PostMapping(value = "/admin/lessons", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Detail> create(@Valid @RequestBody Content request) {
-        Detail detail = lessons.create(request);
+        return created(lessons.create(request, null));
+    }
+
+    @PostMapping(value = "/admin/lessons", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<Detail> createWithFile(@Valid @RequestPart("lesson") Content request,
+                                         @RequestPart("file") MultipartFile file) {
+        return created(lessons.create(request, lessonMedia.read(file)));
+    }
+
+    private static ResponseEntity<Detail> created(Detail detail) {
         return ResponseEntity.created(URI.create("/api/v1/admin/lessons/" + detail.id())).body(detail);
     }
 
-    @PutMapping("/admin/lessons/{id}")
+    @PutMapping(value = "/admin/lessons/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     Detail update(@PathVariable UUID id, @Valid @RequestBody Content request) {
-        return lessons.update(id, request);
+        return lessons.update(id, request, null);
+    }
+
+    @PutMapping(value = "/admin/lessons/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Detail updateWithFile(@PathVariable UUID id, @Valid @RequestPart("lesson") Content request,
+                          @RequestPart("file") MultipartFile file) {
+        return lessons.update(id, request, lessonMedia.read(file));
+    }
+
+    @GetMapping("/admin/lessons/{id}/media")
+    ResponseEntity<Resource> cmsMedia(@PathVariable UUID id) {
+        return media(id, false);
+    }
+
+    @GetMapping("/lessons/{id}/media")
+    ResponseEntity<Resource> learnerMedia(@PathVariable UUID id) {
+        return media(id, true);
+    }
+
+    private ResponseEntity<Resource> media(UUID id, boolean liveOnly) {
+        var media = lessons.media(id, liveOnly);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(media.mimeType()))
+                .cacheControl(CacheControl.noStore()).body(new ByteArrayResource(media.data()));
     }
 
     @GetMapping("/lessons")

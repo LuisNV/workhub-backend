@@ -53,23 +53,45 @@ class LessonService {
                 .orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
     }
 
-    Detail create(Content content) {
+    @Transactional
+    public Detail create(Content content, LessonMedia.Stored media) {
         if (content.revision() != null) throw bad("Không gửi revision khi tạo bài nghe");
-        validate(content);
-        return detail(store.insert(content));
+        UUID id = UUID.randomUUID();
+        Double duration = media == null ? null : media.duration();
+        validate(content, duration, media != null);
+        var row = store.insert(id, canonicalMediaUrl(id, content, duration));
+        if (media != null) store.saveMedia(id, media);
+        return detail(row, duration);
     }
 
     @Transactional
-    public Detail update(UUID id, Content content) {
+    public Detail update(UUID id, Content content, LessonMedia.Stored media) {
         if (content.revision() == null) throw bad("Cần revision từ lần đọc hoặc lưu gần nhất");
-        validate(content);
-        return store.update(id, content).map(LessonService::detail).orElseGet(() -> {
-            if (store.find(id, false).isEmpty()) throw new ApiException(LESSON_NOT_FOUND);
-            throw new ApiException(DATA_CONFLICT, "Bài nghe đã được cập nhật. Tải lại trước khi lưu.");
-        });
+        var current = store.find(id, false).orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
+        if (current.revision() != content.revision()) throw stale();
+        boolean sourceIsFile = content.videoSource().equals("file");
+        Double duration = media != null ? Double.valueOf(media.duration()) : sourceIsFile ? current.mediaDuration() : null;
+        validate(content, duration, media != null);
+        var row = store.update(id, canonicalMediaUrl(id, content, duration)).orElseThrow(LessonService::stale);
+        if (media != null) store.saveMedia(id, media);
+        else if (!sourceIsFile && current.mediaDuration() != null) store.removeMedia(id);
+        return detail(row, duration);
     }
 
-    private static void validate(Content content) {
+    LessonMedia.Stored media(UUID id, boolean liveOnly) {
+        return store.media(id, liveOnly).orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
+    }
+
+    private static Content canonicalMediaUrl(UUID id, Content content, Double duration) {
+        return content.videoSource().equals("file") && duration != null
+                ? content.withVideoUrl("/api/v1/lessons/" + id + "/media") : content;
+    }
+
+    private static ApiException stale() {
+        return new ApiException(DATA_CONFLICT, "Bài nghe đã được cập nhật. Tải lại trước khi lưu.");
+    }
+
+    private static void validate(Content content, Double fileDuration, boolean uploaded) {
         if (!TOPICS.contains(content.topic()) || !LEVELS.contains(content.dictationLevel())) {
             throw bad("Chủ đề hoặc mức độ chép chính tả không hợp lệ");
         }
@@ -78,8 +100,9 @@ class LessonService {
         }
         boolean live = content.status().equals("live");
         var video = content.youtube();
-        Double duration = clipDuration(video);
+        Double duration = content.videoSource().equals("file") ? fileDuration : clipDuration(video);
         if (content.videoSource().equals("youtube")) {
+            if (uploaded) throw bad("Chỉ gửi tệp với nguồn file");
             if (!content.videoUrl().isEmpty()) throw bad("video_url phải để trống với nguồn YouTube");
             if (video != null) validateVideo(video);
         } else if (video != null) {
@@ -87,7 +110,7 @@ class LessonService {
         }
         if (live && (content.coverText().isBlank() || duration == null || duration > 180 + TIME_EPSILON
                 || content.sentences().isEmpty())) {
-            throw bad("Khi đăng, cần chữ ảnh bìa, đoạn YouTube tối đa 180 giây và ít nhất một câu");
+            throw bad("Khi đăng, cần chữ ảnh bìa, nguồn phát tối đa 180 giây và ít nhất một câu");
         }
         Set<String> ids = new HashSet<>();
         double lastEnd = 0;
@@ -156,22 +179,26 @@ class LessonService {
         return video.clipEnd() - video.clipStart();
     }
 
-    private static String duration(Content c) {
-        Double length = clipDuration(c.youtube());
+    private static String duration(Content c, Double mediaDuration) {
+        Double length = c.videoSource().equals("file") ? mediaDuration : clipDuration(c.youtube());
         if (length == null) return "";
         long seconds = (long) Math.floor(length + TIME_EPSILON);
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
     }
 
     private static Detail detail(LessonStore.Row row) {
-        return new Detail(row.id(), row.revision(), duration(row.content()),
-                Long.toString(row.listenCount()), row.content());
+        return detail(row, row.mediaDuration());
+    }
+
+    private static Detail detail(LessonStore.Row row, Double mediaDuration) {
+        return new Detail(row.id(), row.revision(), duration(row.content(), mediaDuration),
+                Long.toString(row.listenCount()), mediaDuration, row.content());
     }
 
     private static Card card(LessonStore.Row row) {
         var c = row.content();
         return new Card(row.id(), c.title(), c.coverText(), c.topic(), c.hskLevel(), c.coverGradient(),
-                duration(c), Long.toString(row.listenCount()), c.status(), c.videoSource(), c.sentences().size());
+                duration(c, row.mediaDuration()), Long.toString(row.listenCount()), c.status(), c.videoSource(), c.sentences().size());
     }
 
     private static ApiException bad(String message) {

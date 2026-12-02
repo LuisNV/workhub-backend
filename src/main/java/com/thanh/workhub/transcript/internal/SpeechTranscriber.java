@@ -21,7 +21,6 @@ import org.springframework.web.client.RestClientException;
 
 @Component
 class SpeechTranscriber {
-    static final long MAX_MEDIA_BYTES = 24_000_000;
     private final String apiKey;
     private final String model;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();

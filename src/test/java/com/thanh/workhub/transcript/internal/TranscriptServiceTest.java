@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.thanh.workhub.platform.media.UploadedMedia;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thanh.workhub.platform.web.ApiException;
 import com.thanh.workhub.transcript.internal.TranscriptController.Cue;

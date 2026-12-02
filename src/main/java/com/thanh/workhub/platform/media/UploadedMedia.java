@@ -1,4 +1,4 @@
-package com.thanh.workhub.transcript.internal;
+package com.thanh.workhub.platform.media;
 
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 @Component
-class UploadedMedia {
+public class UploadedMedia {
+    public static final long MAX_BYTES = 24_000_000;
     private static final Set<String> EXTENSIONS = Set.of("m4a", "mp3", "mp4");
     private final ObjectMapper mapper;
     private final String ffprobe;
@@ -25,9 +26,9 @@ class UploadedMedia {
         this.ffprobe = ffprobe;
     }
 
-    static String extension(MultipartFile file) {
+    public static String extension(MultipartFile file) {
         if (file.isEmpty()) throw invalid("Tệp audio hoặc video đang trống");
-        if (file.getSize() > SpeechTranscriber.MAX_MEDIA_BYTES) {
+        if (file.getSize() > MAX_BYTES) {
             throw new ApiException(TRANSCRIPT_TOO_LONG, "Tệp tối đa 24 MB");
         }
         String name = file.getOriginalFilename();
@@ -37,8 +38,16 @@ class UploadedMedia {
         return extension;
     }
 
-    double duration(Path file, String extension) throws IOException {
-        Path output = file.resolveSibling("probe.json");
+    public double duration(Path file, String extension) throws IOException {
+        Path output = file.resolveSibling(file.getFileName() + ".probe.json");
+        try {
+            return probeDuration(file, extension, output);
+        } finally {
+            Files.deleteIfExists(output);
+        }
+    }
+
+    private double probeDuration(Path file, String extension, Path output) throws IOException {
         var builder = new ProcessBuilder(ffprobe, "-v", "error", "-protocol_whitelist", "file",
                 "-f", extension.equals("mp3") ? "mp3" : "mov", "-select_streams", "a:0",
                 "-show_entries", "stream=index:format=duration", "-of", "json", "-i", file.toString())

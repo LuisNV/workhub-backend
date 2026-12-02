@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.thanh.workhub.platform.media.UploadedMedia;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -37,6 +42,7 @@ class ListeningLessonDatabaseTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
+    @MockitoBean UploadedMedia uploadedMedia;
 
     @BeforeEach
     void setUp() {
@@ -53,6 +59,39 @@ class ListeningLessonDatabaseTest {
                 .andExpect(status().isForbidden());
         mvc.perform(multipart(endpoint).file(file).with(editor())).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
+    void savesUploadedMediaWithDraftAndPublishesWithoutReupload() throws Exception {
+        when(uploadedMedia.duration(any(), eq("mp3"))).thenReturn(12.75);
+        var payload = payload("draft").put("video_source", "file").put("video_url", "lesson.mp3");
+        payload.putNull("youtube");
+        var lesson = new MockMultipartFile("lesson", "", "application/json", mapper.writeValueAsBytes(payload));
+        byte[] audio = {1, 2, 3, 4};
+        var file = new MockMultipartFile("file", "lesson.MP3", "audio/mpeg", audio);
+        var created = mvc.perform(multipart(ADMIN).file(lesson).file(file).with(editor()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.media_duration_seconds").value(12.75))
+                .andReturn().getResponse();
+        var data = mapper.readTree(created.getContentAsByteArray()).path("data");
+        String id = data.path("id").asText();
+        String media = PLAYER + "/" + id + "/media";
+        assertThat(data.path("video_url").asText()).isEqualTo(media);
+        mvc.perform(get(media).with(jwt())).andExpect(status().isNotFound());
+        mvc.perform(get(ADMIN + "/" + id + "/media").with(editor()))
+                .andExpect(status().isOk()).andExpect(content().bytes(audio));
+
+        payload.put("status", "live").put("revision", 1);
+        mvc.perform(put(ADMIN + "/" + id).with(editor()).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(payload)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revision").value(2));
+        mvc.perform(get(media).with(jwt()).header("Range", "bytes=1-2"))
+                .andExpect(status().isPartialContent()).andExpect(header().string("Content-Range", "bytes 1-2/4"))
+                .andExpect(content().bytes(new byte[]{2, 3}));
+
+        var stale = new MockMultipartFile("lesson", "", "application/json", mapper.writeValueAsBytes(payload));
+        mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, ADMIN + "/" + id).file(stale).file(file).with(editor()))
+                .andExpect(status().isConflict());
+        mvc.perform(get(media).with(jwt())).andExpect(content().bytes(audio));
     }
 
     @Test

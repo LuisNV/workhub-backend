@@ -2,6 +2,7 @@ package com.thanh.workhub.transcript.internal;
 
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
+import com.thanh.workhub.platform.media.UploadedMedia;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thanh.workhub.platform.web.ApiException;
@@ -51,7 +52,7 @@ class YoutubeMedia {
                 "--postprocessor-args", "ExtractAudio+ffmpeg_o:-ac 1 -ar 16000",
                 "-o", "speech.%(ext)s");
         Path audio = directory.resolve("speech.mp3");
-        if (!Files.isRegularFile(audio) || Files.size(audio) == 0 || Files.size(audio) > SpeechTranscriber.MAX_MEDIA_BYTES) {
+        if (!Files.isRegularFile(audio) || Files.size(audio) == 0 || Files.size(audio) > UploadedMedia.MAX_BYTES) {
             throw new ApiException(TRANSCRIPT_PROVIDER_FAILED);
         }
         return audio;

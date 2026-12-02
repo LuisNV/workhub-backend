@@ -27,6 +27,11 @@ final class LessonModels {
             if (title != null) title = title.strip();
             if (coverText != null) coverText = coverText.strip();
         }
+
+        Content withVideoUrl(String url) {
+            return new Content(title, coverText, topic, hskLevel, coverGradient, status, url, videoSource,
+                    youtube, dictationLevel, sentences, revision);
+        }
     }
 
     record YouTube(
@@ -42,6 +47,7 @@ final class LessonModels {
                     @NotNull @Size(max = 4000) String vi) {}
 
     record Detail(UUID id, long revision, String duration, @JsonProperty("listen_count") String listenCount,
+                  @JsonProperty("media_duration_seconds") Double mediaDurationSeconds,
                   @JsonUnwrapped Content content) {}
 
     record Card(UUID id, String title, @JsonProperty("cover_text") String coverText, String topic,

@@ -106,13 +106,26 @@ Ví dụ body của `POST /admin/lessons` để tạo một bài sẵn sàng xu�
 | `topic` | Dùng đúng nhãn của màn hình: `Hội thoại hằng ngày`, `Truyện ngắn`, `Du lịch`, `Mua sắm`. |
 | `hsk_level`, `cover_gradient` | HSK là số nguyên 1–6. Màu bìa là chỉ số 0–6. |
 | `dictation_level` | `Dễ · gợi ý pinyin`, `Vừa · gợi ý số chữ`, `Khó · không gợi ý`. |
-| `video_source`, `youtube`, `video_url` | Luồng xuất bản hiện dùng `youtube`. Kiểm tra link YouTube và `video_id` khớp nhau. Với YouTube, `video_url` là chuỗi rỗng. |
+| `video_source`, `youtube`, `video_url` | Với `youtube`, link phải khớp `video_id` và `video_url` là chuỗi rỗng. Với `file`, `youtube` là `null` và backend cấp `video_url` sau khi lưu tệp. |
 | `status: draft` | Có thể lưu khi chưa chọn đoạn hoặc chưa có câu. Mốc chưa nhập là `null`, danh sách chưa có câu là `[]`. Nếu đã nhập link YouTube thì link phải hợp lệ. |
-| `status: live` | Phải có video, hai mốc đoạn và ít nhất một câu có chữ. Đoạn phải thỏa `0 ≤ clip_start < clip_end`, dài tối đa 180 giây. Nếu biết thời lượng video gốc, mốc cuối không được vượt thời lượng đó ngoài sai số 0,5 giây CMS đang dùng. |
-| `sentences[].start`, `sentences[].end` | Giây tính từ đầu đoạn bài nghe. Khi đăng, mỗi câu phải đủ mốc, thỏa `0 ≤ start < end ≤ clip_end - clip_start`, theo thứ tự và không chồng nhau. |
+| `status: live` | Phải có nguồn phát tối đa 180 giây và ít nhất một câu có chữ. Với YouTube, hai mốc phải thỏa `0 ≤ clip_start < clip_end`, dài tối đa 180 giây. Nếu biết thời lượng video gốc, mốc cuối không được vượt thời lượng đó ngoài sai số 0,5 giây CMS đang dùng. |
+| `sentences[].start`, `sentences[].end` | Giây tính từ đầu đoạn bài nghe. Khi đăng, mỗi câu phải đủ mốc, thỏa `0 ≤ start < end ≤ thời lượng bài`, theo thứ tự và không chồng nhau. |
 | `sentences[].text`, `pinyin`, `vi` | `text` là chữ Hán của câu. CMS bỏ dòng trống khi lưu. Pinyin và bản dịch là nội dung biên tập được, có thể để chuỗi rỗng. |
 
-Màn tải tệp đang được khóa bằng feature flag. Nguồn `file` được chấp nhận ở trạng thái nháp. API tải tệp để lưu video bài nghe chưa được triển khai. API multipart transcript tạo cue từ tệp tạm để nhập vào bài. Thao tác nhập phụ đề, dán JSON, xuất JSON và xem thử đoạn video dùng dữ liệu đang có trong trình duyệt.
+### Lưu bài kèm tệp
+
+Khi có tệp mới, dùng cùng endpoint POST hoặc PUT với `multipart/form-data`. Phần `lesson` là JSON có `video_source: "file"`, `youtube: null`, `video_url: ""`. Phần `file` là tệp M4A, MP3 hoặc MP4 có track âm thanh, tối đa 24 MB.
+
+```bash
+curl -sS http://localhost:8081/api/v1/admin/lessons \
+  -H "Authorization: Bearer $CMS_TOKEN" \
+  -F 'lesson=@lesson.json;type=application/json' \
+  -F 'file=@lesson.m4a'
+```
+
+Để thay tệp, dùng PUT với ID trên URL và `revision` trong phần `lesson`. Khi sửa nội dung hoặc xuất bản bài đã lưu tệp, gửi JSON như trước. Backend giữ tệp hiện tại và dùng thời lượng do `ffprobe` đo để kiểm tra mốc câu. Mốc câu tính từ đầu tệp. Bản nháp có thể lưu trước khi có tệp. Khi đăng, phải có tệp và thời lượng tối đa 180 giây.
+
+Response lưu bài trả `media_duration_seconds` và `video_url` dạng `/api/v1/lessons/{id}/media`. CMS đọc tệp qua `GET /admin/lessons/{id}/media` với token có quyền CMS. App học đọc qua `GET /lessons/{id}/media` với token người học, chỉ khi bài đã đăng. Hai endpoint trả dữ liệu media và hỗ trợ HTTP Range. Migration `V28` lưu tệp trong PostgreSQL. Lưu bài không chạy lại transcript.
 
 ## 2. Transcript và dịch tự nhiên
 
