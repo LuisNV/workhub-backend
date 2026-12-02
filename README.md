@@ -174,8 +174,8 @@ Gửi `videoId`, `language: "zh"` và hai mốc `start` / `end` theo giây trên
 
 - Cài [yt-dlp](https://github.com/yt-dlp/yt-dlp) và FFmpeg trên máy chủ. Để chạy extractor YouTube, cài thêm runtime JavaScript và các thành phần EJS theo hướng dẫn cài đặt của yt-dlp. Có thể đặt `TRANSCRIPT_YT_DLP` thành đường dẫn tuyệt đối tới executable.
 - Cho phép kết nối HTTPS đến YouTube và các máy chủ phân phối phụ đề/audio của YouTube.
-- Đặt `GROQ_API_KEY` để nhận dạng. Nếu thiếu phụ đề tiếng Trung phù hợp, backend cắt đoạn audio rồi gọi `api.groq.com`. Đặt `GEMINI_API_KEY` để dịch khi yêu cầu có `translate: true`.
-- `TRANSCRIPT_SPEECH_MODEL` mặc định là `whisper-large-v3`. `TRANSCRIPT_TRANSLATION_MODEL` mặc định là `gemini-3.8-flash`.
+- Đặt `GROQ_API_KEY` để nhận dạng. Nếu thiếu phụ đề tiếng Trung phù hợp, backend cắt đoạn audio rồi gọi `api.groq.com`. Khi yêu cầu có `translate: true`, backend dùng Groq để dịch và tách từ, và dùng `GEMINI_API_KEY` để giải thích các từ ngoài từ điển HSK (`vocabulary`).
+- `TRANSCRIPT_SPEECH_MODEL` mặc định là `whisper-large-v3`. `TRANSCRIPT_TRANSLATION_MODEL` mặc định là `openai/gpt-oss-120b` (Groq). `TRANSCRIPT_EXPLANATION_MODEL` mặc định là `gemini-3.8-flash`.
 - `TRANSCRIPT_MAX_SPEECH_SECONDS` mặc định là 300. Đoạn vượt giới hạn nhận HTTP 413 khi cần nhận dạng. Cấu hình timeout của proxy và load balancer phù hợp với thời gian chờ 180 giây của CMS.
 
 Kết quả dùng envelope API chuẩn và trả `data.source` là `captions`, `auto_captions` hoặc `speech`.

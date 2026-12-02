@@ -28,7 +28,7 @@ class TranscriptServiceTest {
     private final TranscriptTranslator translator = mock(TranscriptTranslator.class);
     private final TranscriptVocabulary vocabulary = new TranscriptVocabulary(words -> Map.of(
             "你好", new HskDictionary.Entry(1, 147, "你好", "nǐhǎo", "xin chào")),
-            new WordExplainer(json, new GeminiClient(json, ""), "gemini-2.5-flash"));
+            new WordExplainer(json, new GeminiClient(json, ""), "gemini-3.8-flash"));
     private final UploadedMedia uploadedMedia = mock(UploadedMedia.class);
     private final TranscriptService service = new TranscriptService(youtube, speech, translator, uploadedMedia, vocabulary, 300);
 
@@ -111,7 +111,7 @@ class TranscriptServiceTest {
         var result = service.transcript(new Request(VIDEO, "zh", 260.0, 335.0, true));
         assertThat(result.cues()).containsExactly(original.withTranslation("Chào bạn.", List.of(hello)));
         assertThat(result.vocabulary()).isEmpty();
-        assertThat(new TranscriptTranslator(json, new GeminiClient(json, ""), "gemini-2.5-flash").translate(List.of(original), Long.MAX_VALUE))
+        assertThat(new TranscriptTranslator(json, new GroqChatClient(json, ""), "openai/gpt-oss-120b").translate(List.of(original), Long.MAX_VALUE))
                 .containsExactly(Translation.NONE);
         assertThat(TranscriptTranslator.parseTranslations(json.readTree("""
                 {"translations":[{"vi":"Chào bạn.","words":["你好"]},{"vi":"Mười lăm tệ.","words":"x"}]}
@@ -138,17 +138,29 @@ class TranscriptServiceTest {
     }
 
     @Test
+    void decodesGroqStructuredOutputAndRejectsIncompleteGeneration() throws Exception {
+        var response = json.createObjectNode();
+        var choice = response.putArray("choices").addObject().put("finish_reason", "stop");
+        var expected = json.createObjectNode();
+        expected.putArray("translations").addObject().put("vi", "Chào bạn.").putArray("words").add("你好");
+        choice.putObject("message").put("role", "assistant").put("reasoning", "internal")
+                .put("content", expected.toString());
+        var structured = GroqChatClient.generatedJson(json, response);
+        assertThat(TranscriptTranslator.parseTranslations(structured, 1))
+                .containsExactly(new Translation("Chào bạn.", List.of("你好")));
+        assertThatThrownBy(() -> GroqChatClient.generatedJson(json, json.readTree("""
+                {"choices":[{"finish_reason":"length","message":{"content":"{"}}]}
+                """))).isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
     void decodesGeminiStructuredOutputAndRejectsIncompleteGeneration() throws Exception {
         var response = json.createObjectNode();
         var candidate = response.putArray("candidates").addObject().put("finishReason", "STOP");
         var parts = candidate.putObject("content").putArray("parts");
         parts.addObject().put("thought", true).put("text", "internal");
-        var expected = json.createObjectNode();
-        expected.putArray("translations").addObject().put("vi", "Chào bạn.").putArray("words").add("你好");
-        parts.addObject().put("text", expected.toString());
-        var structured = GeminiClient.generatedJson(json, response);
-        assertThat(TranscriptTranslator.parseTranslations(structured, 1))
-                .containsExactly(new Translation("Chào bạn.", List.of("你好")));
+        parts.addObject().put("text", "{\"items\":[]}");
+        assertThat(GeminiClient.generatedJson(json, response).path("items").isArray()).isTrue();
         assertThatThrownBy(() -> GeminiClient.generatedJson(json, json.readTree("""
                 {"candidates":[{"finishReason":"MAX_TOKENS"}]}
                 """))).isInstanceOf(java.io.IOException.class);

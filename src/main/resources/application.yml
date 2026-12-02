@@ -92,11 +92,12 @@ app:
   transcript:
     yt-dlp: ${TRANSCRIPT_YT_DLP:yt-dlp}
     max-speech-seconds: ${TRANSCRIPT_MAX_SPEECH_SECONDS:300}
-    gemini-api-key: ${GEMINI_API_KEY:}
     groq-api-key: ${GROQ_API_KEY:}
+    gemini-api-key: ${GEMINI_API_KEY:}
     ffprobe: ${TRANSCRIPT_FFPROBE:ffprobe}
     speech-model: ${TRANSCRIPT_SPEECH_MODEL:whisper-large-v3}
-    translation-model: ${TRANSCRIPT_TRANSLATION_MODEL:gemini-3.8-flash}
+    translation-model: ${TRANSCRIPT_TRANSLATION_MODEL:openai/gpt-oss-120b}
+    explanation-model: ${TRANSCRIPT_EXPLANATION_MODEL:gemini-3.8-flash}
   hsk:
     syllabus: 3.0-2025
   jwt:

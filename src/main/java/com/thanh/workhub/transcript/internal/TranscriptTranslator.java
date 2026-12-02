@@ -47,20 +47,20 @@ class TranscriptTranslator {
     }
 
     private final ObjectMapper mapper;
-    private final GeminiClient gemini;
+    private final GroqChatClient llm;
     private final String model;
 
-    TranscriptTranslator(ObjectMapper mapper, GeminiClient gemini,
-                         @Value("${app.transcript.translation-model:gemini-3.8-flash}") String model) {
+    TranscriptTranslator(ObjectMapper mapper, GroqChatClient llm,
+                         @Value("${app.transcript.translation-model:openai/gpt-oss-120b}") String model) {
         this.mapper = mapper;
-        this.gemini = gemini;
+        this.llm = llm;
         this.model = model;
     }
 
     List<Translation> translate(List<Cue> cues, long deadline) {
         List<Translation> translated = new ArrayList<>(cues.size());
         try {
-            if (!gemini.configured() || cues.size() > MAX_CUES
+            if (!llm.configured() || cues.size() > MAX_CUES
                     || cues.stream().anyMatch(c -> c.text().length() > MAX_TEXT_LENGTH)) {
                 return withoutTranslations(cues);
             }
@@ -71,17 +71,16 @@ class TranscriptTranslator {
             }
             return translated;
         } catch (RestClientResponseException e) {
-            log.warn("Transcript translation failed for Gemini model {} (HTTP {})", model, e.getStatusCode().value());
+            log.warn("Transcript translation failed for Groq model {} (HTTP {})", model, e.getStatusCode().value());
             return withoutTranslations(cues);
         } catch (IOException | RestClientException e) {
-            log.warn("Transcript translation failed for Gemini model {} ({})", model, e.getClass().getSimpleName());
+            log.warn("Transcript translation failed for Groq model {} ({})", model, e.getClass().getSimpleName());
             return withoutTranslations(cues);
         }
     }
 
     private List<Translation> requestTranslations(List<String> texts, long deadline) throws IOException {
-        JsonNode result = gemini.generate(model, List.of(Map.of("text", INSTRUCTIONS),
-                Map.of("text", mapper.writeValueAsString(texts))), SCHEMA, deadline, Duration.ofSeconds(60));
+        JsonNode result = llm.generate(model, INSTRUCTIONS, mapper.writeValueAsString(texts), SCHEMA, deadline, Duration.ofSeconds(60));
         return parseTranslations(result, texts.size());
     }
 

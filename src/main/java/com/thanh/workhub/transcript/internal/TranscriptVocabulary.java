@@ -70,7 +70,7 @@ class TranscriptVocabulary {
         // Từ xuất hiện nhiều trước; cùng số lần thì giữ thứ tự xuất hiện đầu tiên (sort ổn định).
         List<String> ordered = unknown.keySet().stream()
                 .sorted(Comparator.comparingInt((String w) -> unknown.get(w)).reversed()).toList();
-        // If translation returned only fallback rows, keep the local vocabulary without another Gemini call.
+        // If translation returned only fallback rows, keep the local vocabulary without another LLM call.
         Map<String, WordExplainer.Explanation> explained = translations.stream().anyMatch(t -> !t.vi().isEmpty())
                 ? explainer.explain(ordered, deadline)
                 : Map.of();

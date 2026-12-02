@@ -51,26 +51,25 @@ class WordExplainer {
                     "sentenceZh", STRING, "pinyin", STRING, "translationVi", STRING))))))));
 
     private final ObjectMapper mapper;
-    private final GeminiClient gemini;
+    private final GeminiClient llm;
     private final String model;
 
-    WordExplainer(ObjectMapper mapper, GeminiClient gemini,
-                  @Value("${app.transcript.translation-model:gemini-3.8-flash}") String model) {
+    WordExplainer(ObjectMapper mapper, GeminiClient llm,
+                  @Value("${app.transcript.explanation-model:gemini-3.8-flash}") String model) {
         this.mapper = mapper;
-        this.gemini = gemini;
+        this.llm = llm;
         this.model = model;
     }
 
     /** Lỗi ở nhóm nào thì các từ của nhóm đó không có giải thích; không làm hỏng cả response. */
     Map<String, Explanation> explain(List<String> words, long deadline) {
         Map<String, Explanation> result = new HashMap<>();
-        if (!gemini.configured()) return result;
+        if (!llm.configured()) return result;
         List<String> wanted = words.subList(0, Math.min(MAX_WORDS, words.size()));
         for (int offset = 0; offset < wanted.size(); offset += BATCH_SIZE) {
             List<String> group = wanted.subList(offset, Math.min(wanted.size(), offset + BATCH_SIZE));
             try {
-                JsonNode response = gemini.generate(model, List.of(Map.of("text", INSTRUCTIONS),
-                        Map.of("text", mapper.writeValueAsString(group))), SCHEMA, deadline, Duration.ofSeconds(60));
+                JsonNode response = llm.generate(model, INSTRUCTIONS, mapper.writeValueAsString(group), SCHEMA, deadline, Duration.ofSeconds(60));
                 result.putAll(parse(response, group));
             } catch (IOException | RestClientException e) {
                 LoggerFactory.getLogger(WordExplainer.class).warn("Word explanation failed ({})",
@@ -139,7 +138,8 @@ class WordExplainer {
     }
 
     private static Map<String, Object> object(Map<String, Object> properties) {
-        return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
+        return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()),
+                "additionalProperties", false);
     }
 
     record Explanation(String pinyin, String meaningVi, String hanViet, Integer hskLevel, String wordType,

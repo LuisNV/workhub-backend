@@ -62,7 +62,7 @@ class TranscriptVocabularyTest {
     }
 
     @Test
-    void skipsGeminiWordExplanationWhenTranslationFailedButKeepsLocalVocabulary() {
+    void skipsLlmWordExplanationWhenTranslationFailedButKeepsLocalVocabulary() {
         var cue = new Cue(0, 2.0, "我喜欢在图书馆看书。", "");
         var result = vocabulary.annotate(new Result("speech", "zh", List.of(cue)),
                 List.of(Translation.NONE), Long.MAX_VALUE);
