@@ -23,12 +23,12 @@ Nếu đã cài Maven có thể dùng `mvn` thay wrapper.
 API ở http://localhost:8081. Database ở localhost:5433, database/user `workhub`,
 password `workhub_local` (chỉ dùng học trên máy cá nhân).
 
-Tài khoản demo (chỉ có ở profile `local`): số điện thoại `090 123 4567`, mật khẩu `Admin@123456`.
+Tài khoản demo (chỉ có ở profile `local`): email `thanh.nguyen@example.com`, mật khẩu `Admin@123456`.
 
 ```bash
 curl -s -X POST http://localhost:8081/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"phone":"090 123 4567","password":"Admin@123456"}'
+  -d '{"email":"thanh.nguyen@example.com","password":"Admin@123456"}'
 # Lấy data.accessToken rồi:
 curl -i http://localhost:8081/api/v1/auth/me -H "Authorization: Bearer <accessToken>"
 curl -i http://localhost:8081/actuator/health
@@ -156,7 +156,7 @@ Cần header `Authorization: Bearer <access-token>`. User ID lấy từ subject 
 - Không cập nhật avatar (dùng `POST /api/v1/users/me/avatar`, multipart `file`, JPEG/PNG ≤ 5 MB).
 - `email` tùy chọn; bỏ trống thì giữ email cũ. Đổi email cần `currentPassword`:
   thiếu → `1001`, sai → `1002`, email trùng → `1003`. Email mới được lưu chữ thường và đánh dấu chưa xác thực
-  (đăng nhập bằng email cần xác thực; đăng nhập bằng số điện thoại vẫn dùng được).
+  (đăng nhập yêu cầu email đã xác thực).
 - Số điện thoại thuộc user khác → `1004`. Migration V9 thêm unique constraint cho trường hợp ghi đồng thời.
 - Mọi kiểm tra chạy trước khi thay đổi dữ liệu. Thành công trả HTTP 200, hồ sơ mới nằm trong `data`.
 

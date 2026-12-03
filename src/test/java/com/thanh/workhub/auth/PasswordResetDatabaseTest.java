@@ -231,7 +231,7 @@ class PasswordResetDatabaseTest {
     private ResultActions loginStatus(String deviceId, String password) throws Exception {
         String idField = deviceId == null ? "" : "\"deviceId\":\"" + deviceId + "\",";
         return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{" + idField + "\"phone\":\"0901234567\",\"password\":\"" + password + "\"}"));
+                .content("{" + idField + "\"email\":\"thanh.nguyen@example.com\",\"password\":\"" + password + "\"}"));
     }
 
     private ResultActions refreshStatus(String refreshToken) throws Exception {

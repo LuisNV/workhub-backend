@@ -180,7 +180,7 @@ class LoginSessionDatabaseTest {
     @Test
     void rejectsMalformedDeviceId() throws Exception {
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                {"phone":"0901234567","password":"Admin@123456","deviceId":"bad id with spaces"}"""))
+                {"email":"thanh.nguyen@example.com","password":"Admin@123456","deviceId":"bad id with spaces"}"""))
             .andExpect(status().isBadRequest());
     }
 
@@ -200,7 +200,7 @@ class LoginSessionDatabaseTest {
         String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .header("User-Agent", "TingTing/1.0")
                 .content("""
-                    {%s"phone":"0901234567","password":"Admin@123456","deviceName":"%s","platform":"%s"}"""
+                    {%s"email":"thanh.nguyen@example.com","password":"Admin@123456","deviceName":"%s","platform":"%s"}"""
                     .formatted(idField, deviceName, platform)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();

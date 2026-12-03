@@ -55,7 +55,7 @@ class LearningSettingsDatabaseTest {
     void setUp() throws Exception {
         jdbc.update("delete from user_learning_settings");
         String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"phone\":\"0901234567\",\"password\":\"Admin@123456\"}"))
+                .content("{\"email\":\"thanh.nguyen@example.com\",\"password\":\"Admin@123456\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         token = "Bearer " + JsonPath.read(body, "$.data.accessToken");
     }

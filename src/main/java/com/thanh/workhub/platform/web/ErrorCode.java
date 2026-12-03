@@ -19,7 +19,7 @@ public enum ErrorCode {
     INVALID_ID(400, HttpStatus.BAD_REQUEST, "ID phải là số nguyên dương"),
     UNAUTHORIZED(401, HttpStatus.UNAUTHORIZED, "Bạn chưa đăng nhập hoặc token không hợp lệ"),
     INVALID_TOKEN_SUBJECT(401, HttpStatus.UNAUTHORIZED, "Token không có user ID hợp lệ"),
-    INVALID_CREDENTIALS(401, HttpStatus.UNAUTHORIZED, "Email, số điện thoại hoặc mật khẩu không đúng"),
+    INVALID_CREDENTIALS(401, HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không đúng"),
     INVALID_REFRESH_TOKEN(401, HttpStatus.UNAUTHORIZED, "Refresh Token không hợp lệ hoặc đã hết hạn"),
     FORBIDDEN(403, HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập"),
     EMAIL_NOT_VERIFIED(403, HttpStatus.FORBIDDEN, "Email chưa được xác thực"),

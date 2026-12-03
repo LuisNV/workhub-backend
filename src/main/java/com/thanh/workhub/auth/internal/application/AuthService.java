@@ -29,18 +29,13 @@ public class AuthService {
 
     @Transactional
     public LoginResponse login(LoginRequest request, DeviceInfo device) {
-        String identifier = request.identifier().trim();
-        boolean loginByEmail = identifier.contains("@");
-
-        UserCredentials user = (loginByEmail
-                ? userApi.findCredentialsByEmail(identifier.toLowerCase(Locale.ROOT))
-                : userApi.findCredentialsByPhone(identifier.replaceAll("\\s+", "")))
+        UserCredentials user = userApi.findCredentialsByEmail(request.email().toLowerCase(Locale.ROOT))
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
-        if (loginByEmail && !user.emailVerified()) {
+        if (!user.emailVerified()) {
             throw new ApiException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
 

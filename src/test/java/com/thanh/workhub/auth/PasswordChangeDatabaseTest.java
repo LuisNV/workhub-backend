@@ -159,7 +159,7 @@ class PasswordChangeDatabaseTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.email").value("moi@example.com"))
             .andExpect(jsonPath("$.data.emailVerified").value(false));
-        jdbc.update("update app_users set email = 'thanh.nguyen@example.com' where id = 1");
+        jdbc.update("update app_users set email = 'thanh.nguyen@example.com', email_verified = true where id = 1");
     }
 
     @Test
@@ -288,7 +288,7 @@ class PasswordChangeDatabaseTest {
     private ResultActions loginStatus(String deviceId, String password) throws Exception {
         String idField = deviceId == null ? "" : "\"deviceId\":\"" + deviceId + "\",";
         return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{" + idField + "\"phone\":\"0901234567\",\"password\":\"" + password + "\"}"));
+                .content("{" + idField + "\"email\":\"thanh.nguyen@example.com\",\"password\":\"" + password + "\"}"));
     }
 
     private ResultActions refreshStatus(String refreshToken) throws Exception {

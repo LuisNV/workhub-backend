@@ -57,13 +57,6 @@ class AuthServiceTest {
     }
 
     @Test
-    void allowsPhoneWithoutVerifiedEmail() {
-        when(users.findCredentialsByPhone("0901234567")).thenReturn(Optional.of(UNVERIFIED));
-        service.login(new LoginRequest(" 0901234567 ", "secret"), DEVICE);
-        verify(refresh).create(5L, "user@example.com", DEVICE);
-    }
-
-    @Test
     void rejectsWrongPasswordBeforeCheckingVerification() {
         // User chưa xác thực email + sai mật khẩu: phải báo sai thông tin đăng nhập, không lộ trạng thái email.
         when(users.findCredentialsByEmail("user@example.com")).thenReturn(Optional.of(UNVERIFIED));
@@ -75,10 +68,10 @@ class AuthServiceTest {
     }
 
     @Test
-    void rejectsUnknownPhone() {
-        when(users.findCredentialsByPhone("0901234567")).thenReturn(Optional.empty());
+    void rejectsUnknownEmail() {
+        when(users.findCredentialsByEmail("unknown@example.com")).thenReturn(Optional.empty());
         var error = assertThrows(ApiException.class,
-            () -> service.login(new LoginRequest("0901234567", "secret"), DEVICE));
+            () -> service.login(new LoginRequest("unknown@example.com", "secret"), DEVICE));
         assertEquals(ErrorCode.INVALID_CREDENTIALS, error.getErrorCode());
         verifyNoInteractions(refresh);
     }

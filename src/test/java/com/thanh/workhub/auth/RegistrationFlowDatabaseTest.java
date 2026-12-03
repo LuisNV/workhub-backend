@@ -106,13 +106,19 @@ class RegistrationFlowDatabaseTest {
         mvc.perform(get("/api/v1/auth/registrations/{id}", id))
             .andExpect(jsonPath("$.data.nextStep").value("DONE"));
 
-        // Đăng nhập bằng email, và bằng số điện thoại có khoảng trắng.
+        // Nhận email và alias identifier chứa email. Từ chối số điện thoại qua cả hai trường cũ.
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"minhanh@gmail.com\",\"password\":\"Matkhau123\"}"))
             .andExpect(status().isOk());
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"phone\":\"091 234 5678\",\"password\":\"Matkhau123\"}"))
+                .content("{\"identifier\":\" MINHANH@GMAIL.COM \",\"password\":\"Matkhau123\"}"))
             .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"091 234 5678\",\"password\":\"Matkhau123\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"0912345678\",\"password\":\"Matkhau123\"}"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

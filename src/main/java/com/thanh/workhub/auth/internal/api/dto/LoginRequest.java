@@ -1,6 +1,7 @@
 package com.thanh.workhub.auth.internal.api.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -12,9 +13,11 @@ import jakarta.validation.constraints.Size;
  */
 public record LoginRequest(
 
-    @NotBlank(message = "Email hoặc số điện thoại không được để trống")
-    @JsonAlias({"email", "phone"})
-    String identifier,
+    @NotBlank(message = "Email không được để trống")
+    @Email(message = "Email không đúng định dạng")
+    @Size(max = 254, message = "Email tối đa 254 ký tự")
+    @JsonAlias("identifier")
+    String email,
 
     @NotBlank(message = "Mật khẩu không được để trống")
     String password,
@@ -29,12 +32,18 @@ public record LoginRequest(
     String platform
 
 ) {
-    public LoginRequest(String identifier, String password) {
-        this(identifier, password, null, null, null);
+    public LoginRequest {
+        if (email != null) {
+            email = email.strip();
+        }
+    }
+
+    public LoginRequest(String email, String password) {
+        this(email, password, null, null, null);
     }
 
     @Override
     public String toString() {
-        return "LoginRequest[identifier=" + identifier + ", password=redacted]";
+        return "LoginRequest[email=" + email + ", password=redacted]";
     }
 }

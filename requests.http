@@ -3,7 +3,7 @@
 POST http://localhost:8081/api/v1/auth/login
 Content-Type: application/json
 
-{"phone": "090 123 4567", "password": "Admin@123456"}
+{"email": "thanh.nguyen@example.com", "password": "Admin@123456"}
 
 ### Hồ sơ của tôi
 GET http://localhost:8081/api/v1/auth/me
