@@ -47,6 +47,14 @@ class LessonProgressStore {
                 .addValue("completed", new SqlArrayValue("text", completed.toArray())), ROW);
     }
 
+    void markCompleted(long userId, UUID lessonId) {
+        jdbc.update("""
+                INSERT INTO listening_lesson_completions (user_id, lesson_id)
+                VALUES (:userId, :lessonId)
+                ON CONFLICT DO NOTHING
+                """, new MapSqlParameterSource("userId", userId).addValue("lessonId", lessonId));
+    }
+
     private static MapSqlParameterSource key(long userId, UUID lessonId, long revision) {
         return new MapSqlParameterSource("userId", userId).addValue("lessonId", lessonId)
                 .addValue("revision", revision);

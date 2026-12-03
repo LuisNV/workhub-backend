@@ -47,6 +47,7 @@ class ListeningLessonDatabaseTest {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM listening_lessons");
+        jdbc.update("DELETE FROM user_learning_days");
         jdbc.update("DELETE FROM cms_user_roles WHERE user_id = 1 AND role = 'ADMIN'");
         jdbc.update("INSERT INTO cms_user_roles(user_id, role) VALUES (1, 'EDITOR') ON CONFLICT DO NOTHING");
     }
@@ -86,6 +87,33 @@ class ListeningLessonDatabaseTest {
         mvc.perform(get(endpoint).with(editor())).andExpect(jsonPath("$.data.revision").value(2))
                 .andExpect(jsonPath("$.data.completed").value(false))
                 .andExpect(jsonPath("$.data.completed_sentence_ids").isEmpty());
+        mvc.perform(get("/api/v1/users/me/learning-stats").with(editor()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedLessons").value(1));
+        mvc.perform(get("/api/v1/users/me/learning-stats").with(jwt().jwt(j -> j.subject("9999"))))
+                .andExpect(jsonPath("$.data.completedLessons").value(0));
+    }
+
+    @Test
+    void countsEachPlaybackOnceAndReturnsTheCountOnRead() throws Exception {
+        String id = create(payload("live")).path("id").asText();
+        String endpoint = PLAYER + "/" + id + "/listens";
+        var playback = mapper.createObjectNode().put("playback_id", java.util.UUID.randomUUID().toString());
+        mvc.perform(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(playback.toString()))
+                .andExpect(status().isUnauthorized());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(endpoint).with(editor()).contentType(MediaType.APPLICATION_JSON)
+                            .content(playback.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.listen_count").value("1"));
+        }
+        mvc.perform(get(PLAYER + "/" + id).with(editor()))
+                .andExpect(jsonPath("$.data.listen_count").value("1"));
+        mvc.perform(get(PLAYER).with(editor()))
+                .andExpect(jsonPath("$.data.items[0].listen_count").value("1"));
+        String draftId = create(payload("draft")).path("id").asText();
+        mvc.perform(post(PLAYER + "/" + draftId + "/listens").with(editor())
+                        .contentType(MediaType.APPLICATION_JSON).content(playback.toString()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

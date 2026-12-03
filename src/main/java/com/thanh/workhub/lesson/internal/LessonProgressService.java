@@ -5,6 +5,7 @@ import static com.thanh.workhub.platform.web.ErrorCode.DATA_CONFLICT;
 import static com.thanh.workhub.platform.web.ErrorCode.LESSON_NOT_FOUND;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.thanh.workhub.learning.LearningActivity;
 import com.thanh.workhub.platform.web.ApiException;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,9 +26,12 @@ class LessonProgressService {
     private final LessonStore lessons;
     private final LessonProgressStore progress;
 
-    LessonProgressService(LessonStore lessons, LessonProgressStore progress) {
+    private final LearningActivity activity;
+
+    LessonProgressService(LessonStore lessons, LessonProgressStore progress, LearningActivity activity) {
         this.lessons = lessons;
         this.progress = progress;
+        this.activity = activity;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -52,7 +56,15 @@ class LessonProgressService {
         if (!new HashSet<>(sentenceIds).containsAll(completed)) {
             throw new ApiException(BAD_REQUEST, "ID câu đã hoàn thành phải thuộc phiên bản hiện tại của bài");
         }
-        return result(lesson, progress.save(userId, id, lesson.revision(), position, completed));
+        var saved = progress.save(userId, id, lesson.revision(), position, completed);
+        var result = result(lesson, saved);
+        if (result.completed()) {
+            progress.markCompleted(userId, id);
+        }
+        if (position > 0 || !completed.isEmpty()) {
+            activity.record(userId, saved.updatedAt().toInstant());
+        }
+        return result;
     }
 
     private static Result result(LessonStore.Row lesson, LessonProgressStore.Progress progress) {

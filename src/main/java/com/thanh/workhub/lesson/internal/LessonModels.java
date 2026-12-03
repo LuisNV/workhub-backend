@@ -56,5 +56,9 @@ final class LessonModels {
                 @JsonProperty("video_source") String videoSource,
                 @JsonProperty("sentence_count") int sentenceCount) {}
 
+    record ListenRequest(@JsonProperty("playback_id") @NotNull UUID playbackId) {}
+
+    record ListenCount(@JsonProperty("listen_count") String listenCount) {}
+
     record Page(List<Card> items, int page, int size, long totalItems, long totalPages) {}
 }

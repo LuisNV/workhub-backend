@@ -4,6 +4,7 @@ import static com.thanh.workhub.lesson.internal.LessonModels.*;
 import static com.thanh.workhub.platform.web.ErrorCode.*;
 
 import com.thanh.workhub.platform.security.CmsAuthorization;
+import com.thanh.workhub.learning.LearningActivity;
 import com.thanh.workhub.platform.web.ApiException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -27,10 +28,12 @@ class LessonService {
     private static final double TIME_EPSILON = 1e-9;
     private final LessonStore store;
     private final CmsAuthorization cmsAuthorization;
+    private final LearningActivity activity;
 
-    LessonService(LessonStore store, CmsAuthorization cmsAuthorization) {
+    LessonService(LessonStore store, CmsAuthorization cmsAuthorization, LearningActivity activity) {
         this.store = store;
         this.cmsAuthorization = cmsAuthorization;
+        this.activity = activity;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -49,6 +52,16 @@ class LessonService {
         var cards = (long) page * size >= count ? List.<Card>of()
                 : store.list(params).stream().map(LessonService::card).toList();
         return new Page(cards, page, size, count, count / size + (count % size == 0 ? 0 : 1));
+    }
+
+    @Transactional
+    public ListenCount listen(UUID id, long userId, UUID playbackId) {
+        long count = store.lockPublishedListenCount(id).orElseThrow(() -> new ApiException(LESSON_NOT_FOUND));
+        if (store.recordPlayback(id, userId, playbackId)) {
+            count = store.incrementListenCount(id);
+            activity.record(userId);
+        }
+        return new ListenCount(Long.toString(count));
     }
 
     Detail get(UUID id, boolean liveOnly) {

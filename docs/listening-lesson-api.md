@@ -202,6 +202,34 @@ GET trả tiến độ của revision hiện tại. Nếu phiên bản đó chư
 
 PUT với revision cũ trả 409. Tải lại chi tiết bài và đọc tiến độ mới trước khi lưu tiếp. GET và PUT trả 404 cho bài nháp, đã xóa hoặc không tồn tại. PUT trả 400 nếu vị trí vượt thời lượng hoặc ID câu không thuộc phiên bản hiện tại.
 
+### Ghi lượt nghe
+
+Khi trình phát bắt đầu một lượt nghe mới, app tạo một UUID và gửi:
+
+```http
+POST /api/v1/lessons/{id}/listens
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{"playback_id":"b8c0c71d-c948-484a-977c-30691b715901"}
+```
+
+Dùng cùng UUID khi gửi lại do lỗi mạng hoặc khi tiếp tục sau khi tạm dừng. Khi người dùng bắt đầu một lượt phát mới, tạo UUID mới. Backend đếm một lần cho mỗi bộ (người dùng, bài nghe, UUID). Phản hồi HTTP 200 có `data.listen_count`, tổng số lượt của bài trên tất cả tài khoản, giữ kiểu chuỗi như ở danh sách và chi tiết bài. GET bài, tải media và đồng bộ tiến độ đều không tăng bộ đếm. Bài nháp, bài đã xóa và ID không tồn tại trả 404.
+
+### Thống kê cá nhân
+
+`GET /api/v1/users/me/learning-stats` dùng Bearer token và trả các trường sau trong `data`:
+
+```json
+{"streakDays":7,"learnedWords":248,"completedLessons":12}
+```
+
+- `streakDays` đếm các ngày học liền nhau theo giờ Việt Nam, tính từ hôm nay nếu đã học, hoặc từ hôm qua nếu hôm nay chưa học. Ôn từ, chuyển một từ sang trạng thái đã bắt đầu học, ghi lượt nghe và lưu tiến độ nghe có nội dung đều ghi nhận ngày học.
+- `learnedWords` đếm từ HSK đang ở trạng thái `LEARNING` hoặc `MASTERED` trong bộ từ hiện hành. Đặt lại một từ thành `NOT_STARTED` loại từ đó khỏi tổng.
+- `completedLessons` đếm mỗi bài một lần khi người dùng đã hoàn thành đủ các câu. Sửa bài sang revision mới giữ thành tích đã ghi. Tiến độ từng câu tiếp tục theo revision hiện tại.
+
+Migration V31 khôi phục ngày học từ các mốc tiến độ còn lưu và khôi phục bài hoàn thành từ tiến độ khớp revision khi chạy migration.
+
 ## 4. Mã lỗi và thay đổi cần nối ở FE
 
 | HTTP | Cách dùng |

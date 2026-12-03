@@ -65,6 +65,31 @@ class LessonStore {
                 """, new MapSqlParameterSource("id", id), rows).stream().findFirst();
     }
 
+    Optional<Long> lockPublishedListenCount(UUID id) {
+        return jdbc.query("""
+                SELECT listen_count FROM listening_lessons
+                WHERE id = :id AND deleted_at IS NULL AND content->>'status' = 'live'
+                FOR NO KEY UPDATE
+                """, new MapSqlParameterSource("id", id), (rs, row) -> rs.getLong("listen_count"))
+                .stream().findFirst();
+    }
+
+    boolean recordPlayback(UUID id, long userId, UUID playbackId) {
+        return jdbc.update("""
+                INSERT INTO listening_lesson_plays (lesson_id, user_id, playback_id)
+                VALUES (:id, :userId, :playbackId)
+                ON CONFLICT DO NOTHING
+                """, new MapSqlParameterSource("id", id).addValue("userId", userId)
+                .addValue("playbackId", playbackId)) == 1;
+    }
+
+    long incrementListenCount(UUID id) {
+        return jdbc.queryForObject("""
+                UPDATE listening_lessons SET listen_count = listen_count + 1
+                WHERE id = :id RETURNING listen_count
+                """, new MapSqlParameterSource("id", id), Long.class);
+    }
+
     Row insert(UUID id, Content content) {
         return jdbc.queryForObject("""
                 INSERT INTO listening_lessons(id, revision, content) VALUES (:id, 1, CAST(:content AS jsonb))

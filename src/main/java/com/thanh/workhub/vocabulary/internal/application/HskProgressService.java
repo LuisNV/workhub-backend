@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.thanh.workhub.learning.LearningActivity;
 import com.thanh.workhub.platform.web.ApiException;
 import com.thanh.workhub.platform.web.ErrorCode;
 import com.thanh.workhub.vocabulary.internal.api.dto.HskLevelResponse;
@@ -33,13 +34,16 @@ public class HskProgressService {
     private final HskProgressRepository progress;
     private final HskVocabularyService vocabulary;
     private final Clock clock;
+    private final LearningActivity activity;
     private final String syllabus;
 
     public HskProgressService(HskProgressRepository progress, HskVocabularyService vocabulary, Clock clock,
+            LearningActivity activity,
             @Value("${app.hsk.syllabus}") String syllabus) {
         this.progress = progress;
         this.vocabulary = vocabulary;
         this.clock = clock;
+        this.activity = activity;
         this.syllabus = syllabus;
     }
 
@@ -69,6 +73,7 @@ public class HskProgressService {
         }
         Set<Integer> levels = new LinkedHashSet<>();
         words.forEach(word -> levels.add(word.level()));
+        activity.record(userId, now);
         return new ReviewResponse(items, levelCounts(userId, levels));
     }
 
@@ -95,6 +100,7 @@ public class HskProgressService {
             progress.delete(userId, syllabus, word);
         } else if (updated != current) {
             progress.save(userId, syllabus, word, updated);
+            activity.record(userId, now);
         }
         return new UpdateProgressResponse(toResponse(word, updated), levelCounts(userId, Set.of(level)).get(0));
     }

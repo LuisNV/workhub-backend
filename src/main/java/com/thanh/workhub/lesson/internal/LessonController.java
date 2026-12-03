@@ -104,6 +104,12 @@ class LessonController {
         return lessons.get(id, true);
     }
 
+    @PostMapping("/lessons/{id}/listens")
+    ListenCount recordListen(@PathVariable UUID id, @CurrentUserId Long userId,
+                            @Valid @RequestBody ListenRequest request) {
+        return lessons.listen(id, userId, request.playbackId());
+    }
+
     @GetMapping("/lessons/{id}/progress")
     LessonProgressService.Result learnerProgress(@PathVariable UUID id, @CurrentUserId Long userId) {
         return progress.get(userId, id);

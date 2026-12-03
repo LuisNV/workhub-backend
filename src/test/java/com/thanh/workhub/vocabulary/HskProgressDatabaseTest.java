@@ -25,7 +25,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jayway.jsonpath.JsonPath;
 
 /** Ghi tiến độ học từ HSK trên Postgres thật, dùng user seed (id 1). */
-@SpringBootTest(properties = "app.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+@SpringBootTest(properties = {
+        "app.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "app.cloudinary.enabled=false"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
 @Testcontainers
@@ -42,6 +45,7 @@ class HskProgressDatabaseTest {
     @BeforeEach
     void setUp() throws Exception {
         jdbc.update("delete from user_vocabulary_progress");
+        jdbc.update("delete from user_learning_days");
         String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"phone\":\"0901234567\",\"password\":\"Admin@123456\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -85,6 +89,29 @@ class HskProgressDatabaseTest {
             .andExpect(jsonPath("$.data.items.length()").value(1))
             .andExpect(jsonPath("$.data.items[0].status").value("LEARNING"))
             .andExpect(jsonPath("$.data.items[0].correctStreak").value(1));
+    }
+
+    @Test
+    void summarizesDistinctWordsAndConsecutiveCalendarDays() throws Exception {
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        jdbc.update("INSERT INTO user_learning_days VALUES (1, ?), (1, ?), (1, ?)",
+                today.minusDays(1), today.minusDays(2), today.minusDays(4));
+        var stats = "/api/v1/users/me/learning-stats";
+        mvc.perform(get(stats)).andExpect(status().isUnauthorized());
+        mvc.perform(get(stats).header("Authorization", token))
+                .andExpect(jsonPath("$.data.streakDays").value(2))
+                .andExpect(jsonPath("$.data.learnedWords").value(0));
+
+        review("""
+                {"items":[
+                  {"level":1,"entryNumber":147,"result":"REMEMBERED"},
+                  {"level":1,"entryNumber":147,"result":"REMEMBERED"}
+                ]}""").andExpect(status().isOk());
+
+        mvc.perform(get(stats).header("Authorization", token))
+                .andExpect(jsonPath("$.data.streakDays").value(3))
+                .andExpect(jsonPath("$.data.learnedWords").value(1))
+                .andExpect(jsonPath("$.data.completedLessons").value(0));
     }
 
     @Test
