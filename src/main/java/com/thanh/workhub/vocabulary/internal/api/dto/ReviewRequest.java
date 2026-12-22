@@ -23,6 +23,12 @@ public record ReviewRequest(
             @Max(value = 9, message = "Cấp HSK phải từ 1 đến 9") Integer level,
             @NotNull(message = "Thiếu entryNumber") @Positive(message = "entryNumber phải lớn hơn 0")
             Integer entryNumber,
-            @NotNull(message = "Thiếu result (REMEMBERED hoặc FORGOT)") ReviewResult result) {
+            @NotNull(message = "Thiếu result (REMEMBERED hoặc FORGOT)") ReviewResult result,
+            /** Đáp án người học đã chọn khi sai (tuỳ chọn), hiện ở Sổ lỗi là "Nhầm với …". */
+            @Size(max = 64, message = "answer tối đa 64 ký tự") String answer) {
+
+        public Item(Integer level, Integer entryNumber, ReviewResult result) {
+            this(level, entryNumber, result, null);
+        }
     }
 }

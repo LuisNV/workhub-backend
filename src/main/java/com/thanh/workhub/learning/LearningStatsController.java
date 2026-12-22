@@ -24,27 +24,14 @@ class LearningStatsController {
 
     @GetMapping("/api/v1/users/me/learning-stats")
     Stats get(@CurrentUserId Long userId) {
-        var today = activity.today();
-        return jdbc.queryForObject("""
-                WITH RECURSIVE streak(study_date) AS (
-                    SELECT max(study_date)
-                    FROM user_learning_days
-                    WHERE user_id = :userId AND study_date BETWEEN :yesterday AND :today
-                    UNION ALL
-                    SELECT d.study_date
-                    FROM user_learning_days d
-                    JOIN streak s ON d.study_date = s.study_date - 1
-                    WHERE d.user_id = :userId
-                )
-                SELECT (SELECT count(study_date) FROM streak) AS streak_days,
-                       (SELECT count(*) FROM user_vocabulary_progress
+        var counts = jdbc.queryForMap("""
+                SELECT (SELECT count(*) FROM user_vocabulary_progress
                         WHERE user_id = :userId AND syllabus = :syllabus) AS learned_words,
                        (SELECT count(*) FROM listening_lesson_completions
                         WHERE user_id = :userId) AS completed_lessons
-                """, Map.of("userId", userId, "syllabus", syllabus, "today", today,
-                        "yesterday", today.minusDays(1)),
-                (rs, row) -> new Stats(rs.getLong("streak_days"), rs.getLong("learned_words"),
-                        rs.getLong("completed_lessons")));
+                """, Map.of("userId", userId, "syllabus", syllabus));
+        return new Stats(activity.streakDays(userId), ((Number) counts.get("learned_words")).longValue(),
+                ((Number) counts.get("completed_lessons")).longValue());
     }
 
     record Stats(long streakDays, long learnedWords, long completedLessons) {}

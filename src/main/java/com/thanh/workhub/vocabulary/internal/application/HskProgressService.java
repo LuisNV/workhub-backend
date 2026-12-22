@@ -23,6 +23,8 @@ import com.thanh.workhub.vocabulary.internal.api.dto.UpdateProgressResponse;
 import com.thanh.workhub.vocabulary.internal.api.dto.WordProgressResponse;
 import com.thanh.workhub.vocabulary.internal.domain.WordProgress;
 import com.thanh.workhub.vocabulary.internal.domain.WordStatus;
+import com.thanh.workhub.vocabulary.internal.domain.ReviewResult;
+import com.thanh.workhub.vocabulary.internal.persistence.HskMistakeRepository;
 import com.thanh.workhub.vocabulary.internal.persistence.HskProgressRepository;
 import com.thanh.workhub.vocabulary.internal.persistence.HskProgressRepository.WordKey;
 
@@ -32,15 +34,18 @@ public class HskProgressService {
     private static final int LOCK_NAMESPACE = 0x48534B50; // "HSKP"
 
     private final HskProgressRepository progress;
+    private final HskMistakeRepository mistakes;
     private final HskVocabularyService vocabulary;
     private final Clock clock;
     private final LearningActivity activity;
     private final String syllabus;
 
-    public HskProgressService(HskProgressRepository progress, HskVocabularyService vocabulary, Clock clock,
+    public HskProgressService(HskProgressRepository progress, HskMistakeRepository mistakes,
+            HskVocabularyService vocabulary, Clock clock,
             LearningActivity activity,
             @Value("${app.hsk.syllabus}") String syllabus) {
         this.progress = progress;
+        this.mistakes = mistakes;
         this.vocabulary = vocabulary;
         this.clock = clock;
         this.activity = activity;
@@ -63,6 +68,12 @@ public class HskProgressService {
         for (var item : request.items()) {
             var word = new WordKey(item.level(), item.entryNumber());
             state.put(word, WordProgress.review(state.get(word), item.result(), now));
+            // Sổ lỗi: sai thì ghi thêm một lần, đúng thì tính chuỗi đúng để rời sổ.
+            if (item.result() == ReviewResult.FORGOT) {
+                mistakes.recordWrong(userId, syllabus, word, item.answer(), now);
+            } else {
+                mistakes.recordCorrect(userId, syllabus, word);
+            }
         }
 
         var items = new ArrayList<WordProgressResponse>(words.size());

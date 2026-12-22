@@ -115,6 +115,13 @@ class LessonController {
         return progress.get(userId, id);
     }
 
+    /** Kết quả chép một câu (điểm, vị trí chữ sai trong câu): cập nhật Sổ lỗi ở tab Ôn tập. */
+    @PutMapping("/lessons/{id}/sentences/{sentenceId}/result")
+    LessonProgressService.SentenceResult saveSentenceResult(@PathVariable UUID id, @PathVariable String sentenceId,
+            @CurrentUserId Long userId, @Valid @RequestBody LessonProgressService.SentenceResultRequest request) {
+        return progress.saveSentenceResult(userId, id, sentenceId, request);
+    }
+
     @PutMapping("/lessons/{id}/progress")
     LessonProgressService.Result saveLearnerProgress(@PathVariable UUID id, @CurrentUserId Long userId,
                                                      @Valid @RequestBody LessonProgressService.Request request) {
