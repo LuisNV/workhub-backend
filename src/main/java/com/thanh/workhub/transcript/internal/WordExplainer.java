@@ -50,6 +50,13 @@ class WordExplainer {
             "examples", Map.of("type", "array", "items", object(Map.of(
                     "sentenceZh", STRING, "pinyin", STRING, "translationVi", STRING))))))));
 
+    /** Thêm cho một từ kèm câu ngữ cảnh (màn "Thêm từ vào kho" của CMS). */
+    private static final String CONTEXT_INSTRUCTIONS = """
+            Đầu vào là JSON: words chứa đúng một từ; context (có thể vắng) là câu trong bài nghe chứa từ đó,
+            gồm zh và vi. Khi có context: meaningVi đặt nghĩa của từ trong câu đó lên trước, nghĩa khác sau,
+            cách nhau bằng dấu phẩy; câu ví dụ không được trùng câu context.
+            """;
+
     private final ObjectMapper mapper;
     private final GeminiClient llm;
     private final String model;
@@ -78,6 +85,26 @@ class WordExplainer {
             }
         }
         return result;
+    }
+
+    /**
+     * Giải thích một từ theo ngữ cảnh. Khác {@link #explain}: lỗi được ném ra để API báo cho người dùng.
+     *
+     * @throws IllegalStateException khi chưa cấu hình Gemini
+     */
+    Explanation explainOne(String word, String contextZh, String contextVi, long deadline) throws IOException {
+        if (!llm.configured()) throw new IllegalStateException("Gemini is not configured");
+        Map<String, Object> input = new java.util.LinkedHashMap<>();
+        input.put("words", List.of(word));
+        if (contextZh != null) {
+            Map<String, String> context = new java.util.LinkedHashMap<>();
+            context.put("zh", contextZh);
+            if (contextVi != null) context.put("vi", contextVi);
+            input.put("context", context);
+        }
+        JsonNode response = llm.generate(model, INSTRUCTIONS + CONTEXT_INSTRUCTIONS, mapper.writeValueAsString(input),
+                SCHEMA, deadline, Duration.ofSeconds(40));
+        return parse(response, List.of(word)).get(word);
     }
 
     static Map<String, Explanation> parse(JsonNode response, List<String> words) throws IOException {

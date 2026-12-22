@@ -196,3 +196,21 @@ curl -sS --max-time 180 http://localhost:8081/api/v1/admin/audio/transcripts \
 ```
 
 Hỗ trợ M4A, MP3 và MP4 có track âm thanh, tối đa 24 MB và mặc định 300 giây. Cần `ffprobe` trong PATH hoặc đặt `TRANSCRIPT_FFPROBE`. Groq nhận tệp để nhận dạng. API trả `source: "speech"` và mốc câu tính từ đầu tệp, kèm pinyin và bản dịch nếu yêu cầu. Tệp chỉ được dùng tạm để tạo transcript. Xem [hợp đồng API bài nghe](docs/listening-lesson-api.md).
+
+### AI gợi ý nội dung từ
+
+Nút "Điền bằng AI" trong hộp "Thêm từ vào kho" của CMS gọi `POST /api/v1/admin/vocab/ai-suggest`. Endpoint dùng lại Gemini (`GEMINI_API_KEY`, model `TRANSCRIPT_EXPLANATION_MODEL`) của phần giải thích từ trong transcript.
+
+```bash
+curl -sS --max-time 60 http://localhost:8081/api/v1/admin/vocab/ai-suggest \
+  -H "Authorization: Bearer $CMS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"hanzi":"贵","context":{"zh":"太贵了，便宜一点儿吧。","vi":"Đắt quá, rẻ chút đi."}}'
+```
+
+`hanzi` là chữ Hán, tối đa 12 ký tự. `context` có thể bỏ; nếu có, `zh` tối đa 300 ký tự và `vi` tối đa 500 ký tự. Khi có ngữ cảnh, AI đặt nghĩa của từ trong câu đó lên đầu `meaningVi`.
+
+`data` dùng đúng tên trường của `vocabulary[]` trong transcript: `hanzi`, `pinyin`, `meaningVi`, `hanViet`, `hskLevel` (1–9 hoặc `null`), `wordType`, `decomposition`, `examples`.
+
+Mã lỗi:
+- 429: hết lượt, do Gemini trả 429 hoặc đang có quá 4 yêu cầu cùng lúc.
+- 503: chưa cấu hình key hoặc AI lỗi.

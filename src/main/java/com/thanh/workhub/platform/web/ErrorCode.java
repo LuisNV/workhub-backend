@@ -39,6 +39,8 @@ public enum ErrorCode {
     TRANSCRIPT_TOO_LONG(413, HttpStatus.PAYLOAD_TOO_LARGE, "Đoạn nhận dạng quá dài. Hãy chọn một đoạn ngắn hơn"),
     TRANSCRIPT_PROVIDER_FAILED(502, HttpStatus.BAD_GATEWAY, "Không lấy được transcript từ nhà cung cấp. Vui lòng thử lại"),
     TRANSCRIPT_UNAVAILABLE(503, HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ transcript tạm thời không khả dụng"),
+    AI_SUGGEST_RATE_LIMITED(429, HttpStatus.TOO_MANY_REQUESTS, "Đã dùng hết lượt AI, vui lòng thử lại sau"),
+    AI_SUGGEST_UNAVAILABLE(503, HttpStatus.SERVICE_UNAVAILABLE, "AI tạm thời không dùng được"),
 
     // Lỗi nghiệp vụ: code >= 1000
     CURRENT_PASSWORD_REQUIRED(1001, HttpStatus.CONFLICT, "Vui lòng nhập mật khẩu hiện tại để đổi email"),

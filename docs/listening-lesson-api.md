@@ -14,6 +14,7 @@ Base URL là `/api/v1`. Các route `/admin/**` dùng Bearer token Workhub và qu
 | `PUT /admin/lessons/{id}` | Lưu chỉnh sửa hoặc đăng nháp đang mở | HTTP 200, bài đầy đủ với revision mới |
 | `POST /admin/audio/transcripts` | Tạo transcript từ file M4A, MP3 hoặc MP4 | HTTP 200, cue tính từ đầu tệp |
 | `POST /admin/youtube/transcripts` | Tạo transcript từ video hoặc đoạn YouTube | HTTP 200, danh sách cue để biên tập viên xem và chọn |
+| `POST /admin/vocab/ai-suggest` | AI gợi ý nghĩa, từ loại, Hán Việt, HSK, chiết tự, ví dụ cho một từ mới | HTTP 200, cùng định dạng `vocabulary[]` của transcript |
 
 Với `PUT`, gửi toàn bộ dữ liệu soạn bài cùng `revision` từ lần đọc hoặc lưu gần nhất. Ghi thông tin bài, trạng thái và danh sách câu trong cùng giao dịch. Hai lần lưu cùng revision chỉ có một lần thành công. Lần còn lại nhận HTTP 409 và cần tải lại trước khi lưu tiếp. Cùng một thao tác lưu có thể chuyển `draft` thành `live`. Với bài đang `live`, hành động lưu hiện tại trên CMS giữ trạng thái `live`.
 
